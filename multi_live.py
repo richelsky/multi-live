@@ -293,6 +293,7 @@ function build(){
         '<select class="qn" title="画质"></select>' +
         '<button data-a="mute" title="声音开关">🔇</button>' +
         '<button data-a="play" title="暂停 / 播放（空格）">⏸</button>' +
+        '<button data-a="open" title="在浏览器打开直播间">↗</button>' +
         '<span class="sp"></span>' +
         '<button data-a="re" title="重新加载">↻</button>' +
         '<button data-a="solo" title="放大（Esc 还原）">⛶</button>' +
@@ -366,6 +367,16 @@ function bind(c){
 
   c.playBtn.addEventListener("click", function(e){
     e.stopPropagation(); togglePlay(i);
+  });
+
+  c.el.querySelector('[data-a="open"]').addEventListener("click", function(e){
+    e.stopPropagation();
+    var it = state.items[i];
+    if(!it.rid){ toast("这一格还没填房间号"); return; }
+    var base = {douyu:"https://www.douyu.com/", huya:"https://www.huya.com/",
+                bilibili:"https://live.bilibili.com/", douyin:"https://live.douyin.com/"};
+    var url = (base[it.platform] || "") + it.rid;
+    if(url) window.open(url, "_blank", "noopener");
   });
 
   c.el.querySelector('[data-a="re"]').addEventListener("click", function(e){
