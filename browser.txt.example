@@ -1,0 +1,4 @@
+# 浏览器 exe 的完整路径，第一行有效路径生效。
+# 也可以在程序设置面板里改，保存后会写回 browser.txt。
+# 留空或删除本文件，则使用系统默认浏览器。
+C:\Program Files\Google\Chrome\Application\chrome.exe

@@ -1,0 +1,14 @@
+# 个人浏览器路径（不提交）
+browser.txt
+
+# 打包产物
+*.exe
+build/
+dist/
+*.spec
+
+# 临时文件
+__pycache__/
+*.pyc
+_*
+.workbuddy/
