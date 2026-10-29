@@ -4,8 +4,10 @@
 双击运行，或配合 启动.bat。只用 Python 标准库，不用装依赖。
 打开后是一个本地网页：多格同播、画质可选、默认静音、可暂停。
 """
+import gzip
 import json
 import os
+import re
 import sys
 import time
 import subprocess
@@ -155,7 +157,9 @@ HTML = r"""<!DOCTYPE html>
   .pitem .dot{width:7px;height:7px;border-radius:50%;background:#c9cfd9;flex:none}
   .pitem.ok .dot{background:#22a06b}
   .pitem.bad .dot{background:#d95c3a}
-  .pitem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pitem .nm{flex:1;min-width:0;display:flex;align-items:baseline;gap:5px;overflow:hidden}
+  .pitem .nmMain{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pitem .nmSub{flex:none;color:#aab2bf;font-size:10px}
   .pitem .st{font-size:10px;color:#9aa2b1;flex:none}
   .pitem .del{border:0;background:none;color:#b6bdc9;font-size:14px;cursor:pointer;padding:0 2px}
   .pitem .del:hover{color:#d95c3a}
@@ -1025,8 +1029,16 @@ function pollLiveItems(){
 }
 
 function pollName(it){
+  if(it.name) return it.name;
   if(it.platform === "direct"){
-    try{ return new URL(it.direct).hostname; }catch(e){ return it.direct.slice(0, 40); }
+    try{ return new URL(it.direct).hostname; }catch(e){ return String(it.direct).slice(0, 40); }
+  }
+  return (POLL_PLAT[it.platform] || it.platform) + " " + it.rid;
+}
+
+function pollSub(it){
+  if(it.platform === "direct"){
+    try{ return new URL(it.direct).hostname; }catch(e){ return "直链"; }
   }
   return (POLL_PLAT[it.platform] || it.platform) + " " + it.rid;
 }
@@ -1051,7 +1063,19 @@ function renderPollList(){
     var row = document.createElement("div");
     row.className = "pitem" + (st && st.ok ? " ok" : (st ? " bad" : ""));
     var dot = document.createElement("span"); dot.className = "dot";
-    var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = pollName(it);
+    var nm = document.createElement("span"); nm.className = "nm";
+    var nmMain = document.createElement("span"); nmMain.className = "nmMain";
+    nmMain.textContent = pollName(it);
+    nm.appendChild(nmMain);
+    if(it.name){
+      var nmSub = document.createElement("span"); nmSub.className = "nmSub";
+      nmSub.textContent = pollSub(it);
+      nm.appendChild(nmSub);
+      row.title = it.name + " · " + pollSub(it);
+    }else{
+      row.title = pollSub(it);
+    }
+    if(st && !st.ok && st.error) row.title += "\n" + st.error;
     var state = document.createElement("span"); state.className = "st";
     state.textContent = st ? (st.ok ? "在播" : "失效") : "未查";
     var del = document.createElement("button"); del.className = "del"; del.textContent = "×";
@@ -1106,7 +1130,7 @@ function pollAdd(){
   poll.items.push({id:id, platform:platform, rid:rid, direct:direct});
   pollSave(); renderPollList(); inp.value = "";
   toast("已添加，正在检查");
-  probePoll(true);
+  probePoll(false);
 }
 
 function probePoll(manual){
@@ -1117,13 +1141,17 @@ function probePoll(manual){
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({items: poll.items.map(function(it){
-      return {platform: it.platform, rid: it.rid, direct: it.direct};
+      return {platform: it.platform, rid: it.rid, direct: it.direct,
+              name: manual ? "" : (it.name || "")};
     })})
   }).then(function(r){ return r.json(); }).then(function(d){
     var res = d.results || [];
     poll.items.forEach(function(it, i){
-      poll.live[it.id] = res[i] || {ok:false, error:"无结果"};
+      var r = res[i] || {ok:false, error:"无结果"};
+      poll.live[it.id] = r;
+      if(r.name) it.name = r.name;
     });
+    pollSave();
     renderPollList(); pollUpdateStat();
     if(poll.on) pollEnsureCurrent();
     if(manual) toast("检查完成，" + pollLiveItems().length + " 路在播");
@@ -1283,7 +1311,7 @@ function pollAdvance(dir, silent){
   }
   pollResetTimer();
   pollUpdateNow();
-  if(!silent) toast("第 " + (poll.index + 1) + " 路");
+  if(!silent) toast("第 " + (poll.index + 1) + " 路 · " + pollName(it));
 }
 
 function pollStart(){
@@ -1625,31 +1653,134 @@ def _dy_room(rid):
         return json.loads(resp.read().decode("utf-8", "ignore"))
 
 
+def _http_get_text(url, referer="", timeout=10):
+    headers = {"User-Agent": UA}
+    if referer:
+        headers["Referer"] = referer
+    req = urllib.request.Request(url, headers=headers)
+    with OPENER_PROBE.open(req, timeout=timeout) as resp:
+        body = resp.read()
+        enc = (resp.headers.get("Content-Encoding") or "").lower()
+    if body[:2] == b"\x1f\x8b" or "gzip" in enc:
+        try:
+            body = gzip.decompress(body)
+        except Exception:
+            pass
+    return body.decode("utf-8", "ignore")
+
+
+def _anchor_name(platform, rid):
+    """查主播昵称，查不到就返回空字符串，不影响在播判断"""
+    try:
+        if platform == "douyu":
+            d = json.loads(_http_get_text("https://www.douyu.com/betard/" + rid,
+                                          "https://www.douyu.com/"))
+            return (str((d.get("room") or {}).get("nickname") or "")).strip()[:40]
+        if platform == "huya":
+            try:
+                d = json.loads(_http_get_text(
+                    "https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=" + rid,
+                    "https://m.huya.com/" + rid))
+                nick = (((d.get("data") or {}).get("profileInfo") or {}).get("nick") or "").strip()
+                if nick:
+                    return nick[:40]
+            except Exception:
+                pass
+            s = _http_get_text("https://www.huya.com/" + rid, "https://www.huya.com/")
+            m = re.search(r'"nick":"([^"]{1,40})"', s)
+            if m:
+                return m.group(1).strip()
+            m = re.search(r"<title>(.*?)</title>", s, re.S)
+            if m:
+                t = re.split(r"[_\-|]", m.group(1).strip())[0].strip()
+                return t[:40]
+            return ""
+        if platform == "bilibili":
+            d = json.loads(_http_get_text(
+                "https://api.live.bilibili.com/live_user/v1/UserInfo/get_anchor_in_room?roomid=" + rid,
+                "https://live.bilibili.com/"))
+            info = (d.get("data") or {}).get("info") or {}
+            return (str(info.get("uname") or "")).strip()[:40]
+    except Exception:
+        return ""
+    return ""
+
+
+def _dy_room_locked(rid):
+    with _dy_lock:
+        if not _dy_cookie_ready():
+            try:
+                _dy_opener.open(urllib.request.Request(
+                    "https://live.douyin.com/", headers={"User-Agent": UA}), timeout=25).read()
+            except Exception:
+                pass
+        data = _dy_room(rid)
+        if data.get("status_code") not in (0, None):
+            try:
+                _dy_opener.open(urllib.request.Request(
+                    "https://live.douyin.com/", headers={"User-Agent": UA}), timeout=25).read()
+            except Exception:
+                pass
+            data = _dy_room(rid)
+    return data
+
+
+def _dy_probe(rid):
+    """一次请求同时拿到在播状态和主播名"""
+    data = _dy_room_locked(rid)
+    if data.get("status_code") not in (0, None):
+        raise RuntimeError(data.get("data", {}).get("prompts") or
+                           ("抖音返回 %s" % data.get("status_code")))
+    rooms = ((data.get("data") or {}).get("data") or [])
+    if not rooms:
+        raise RuntimeError("房间不存在或已下播")
+    room = rooms[0]
+    name = (str((room.get("owner") or {}).get("nickname") or "")).strip()[:40]
+    status = room.get("status")
+    if status == 4:
+        return False, name, "主播没在播（已下播）"
+    if status != 2:
+        return False, name, "直播间当前不可播放（status=%s）" % status
+    return True, name, ""
+
+
 def _probe_one(it):
+    name = (str(it.get("name") or "")).strip()[:40]
     try:
         direct = (it.get("direct") or "").strip()
         if direct:
             if not (direct.startswith("http://") or direct.startswith("https://")):
-                return {"ok": False, "error": "直链格式不对"}
+                return {"ok": False, "error": "直链格式不对", "name": name}
             req = urllib.request.Request(direct, headers={
                 "User-Agent": UA, "Referer": "https://www.huya.com/",
             })
             with OPENER_PROBE.open(req, timeout=8) as resp:
                 resp.read(32)
-            return {"ok": True}
+            return {"ok": True, "name": name}
         platform = (it.get("platform") or "douyu").strip().lower()
         rid = (it.get("rid") or "").strip()
         if not rid.isdigit():
-            return {"ok": False, "error": "房间号不对"}
+            return {"ok": False, "error": "房间号不对", "name": name}
+
         if platform == "douyin":
-            fetch_douyin(rid, "流畅")
-        elif platform in ("douyu", "huya", "bilibili"):
-            fetch_via_upstream(platform, rid, "流畅")
-        else:
-            return {"ok": False, "error": "不认识的平台"}
-        return {"ok": True}
+            ok, dy_name, err = _dy_probe(rid)
+            if dy_name:
+                name = dy_name
+            return {"ok": ok, "name": name, "error": err}
+        if platform in ("douyu", "huya", "bilibili"):
+            try:
+                fetch_via_upstream(platform, rid, "流畅")
+            except Exception as e:
+                if not name:
+                    name = _anchor_name(platform, rid)
+                return {"ok": False, "name": name,
+                        "error": (str(e) or type(e).__name__)[:120]}
+            if not name:
+                name = _anchor_name(platform, rid)
+            return {"ok": True, "name": name}
+        return {"ok": False, "error": "不认识的平台", "name": name}
     except Exception as e:
-        return {"ok": False, "error": (str(e) or type(e).__name__)[:120]}
+        return {"ok": False, "error": (str(e) or type(e).__name__)[:120], "name": name}
 
 
 def _probe_items(items):
