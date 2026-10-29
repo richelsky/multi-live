@@ -109,7 +109,12 @@ HTML = r"""<!DOCTYPE html>
 
   #panel{position:fixed;right:10px;bottom:46px;width:272px;padding:13px 14px;border-radius:10px;
     background:#fffffff7;border:1px solid #dfe4ec;backdrop-filter:blur(10px);
-    box-shadow:0 12px 34px #1f24301f;display:none;z-index:21;font-size:12px}
+    box-shadow:0 12px 34px #1f24301f;display:none;z-index:21;font-size:12px;
+    max-height:calc(100vh - 96px);overflow-y:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#ccd3de transparent}
+  #panel::-webkit-scrollbar{width:6px}
+  #panel::-webkit-scrollbar-thumb{background:#ccd3de;border-radius:3px}
+  #panel::-webkit-scrollbar-track{background:transparent}
   #panel.on{display:block}
   #panel h4{margin:0 0 10px;font-size:11.5px;font-weight:600;color:#7a8291;letter-spacing:.06em}
   #panel .row{display:flex;align-items:center;gap:5px;margin-bottom:8px}
@@ -239,9 +244,17 @@ HTML = r"""<!DOCTYPE html>
     <button id="browserSave">保存</button><button id="browserReset">恢复默认</button>
   </div>
   <div class="row"><span></span>
+    <button id="btnNote">说明</button>
+  </div>
+  <div class="row"><span></span>
     <button id="btnQuit">退出程序</button>
   </div>
-  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>每格左上角的黑底小字是主播名，可在上面开关。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。只存注册表，程序目录不会多出任何文件。路径不对不会保存；文件被挪走了会自动跳过，用默认浏览器。</div>
+  <div class="note" id="panelNote" style="display:none">
+    支持斗鱼 / 虎牙 / B站 / 抖音。每格左上角选平台，粘直播间链接也能认。虎牙只有原画档。<br><br>
+    默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>
+    最多 16 格。轮播在放大的画面里按顺序切有画面的格子，报错的跳过；秒数 5-600，← → 手动切。<br><br>
+    每格左上角的黑底小字是主播名，可在上面开关。浏览器路径存注册表，程序目录不会多出文件。
+  </div>
 </div>
 
 <div id="pollView">
@@ -982,6 +995,14 @@ document.getElementById("rotateSec").addEventListener("change", function(e){
 document.getElementById("btnRotSound").addEventListener("click", toggleRotSound);
 
 document.getElementById("btnName").addEventListener("click", toggleName);
+
+document.getElementById("btnNote").addEventListener("click", function(){
+  var n = document.getElementById("panelNote");
+  var open = n.style.display !== "none";
+  n.style.display = open ? "none" : "block";
+  this.textContent = open ? "说明" : "收起说明";
+  this.classList.toggle("on", !open);
+});
 
 document.getElementById("btnMuteAll").addEventListener("click", muteAll);
 document.getElementById("btnPauseAll").addEventListener("click", pauseAll);
