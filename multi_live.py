@@ -17,6 +17,10 @@ import urllib.parse
 import urllib.request
 import http.cookiejar
 import ssl
+try:
+    import winreg
+except Exception:
+    winreg = None
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -237,7 +241,7 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span></span>
     <button id="btnQuit">退出程序</button>
   </div>
-  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>每格左上角的黑底小字是主播名，可在上面开关。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
+  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>每格左上角的黑底小字是主播名，可在上面开关。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。只存注册表，程序目录不会多出任何文件。路径不对不会保存；文件被挪走了会自动跳过，用默认浏览器。</div>
 </div>
 
 <div id="pollView">
@@ -2118,7 +2122,9 @@ class Handler(BaseHTTPRequestHandler):
             if not path.lower().endswith(".exe"):
                 self._json({"error": "要填浏览器 exe 的完整路径"}, 400)
                 return
-            _save_browser(path)
+            if not _save_browser(path):
+                self._json({"error": "写不进注册表，没能保存"}, 400)
+                return
             self._json({"ok": True, "path": path})
         except Exception as e:
             self._json({"error": "保存失败：" + str(e)}, 400)
@@ -2137,25 +2143,59 @@ def _base_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+_REG_KEY = r"Software\MultiLive"
+
+
+def _cfg_get(name):
+    if winreg is None:
+        return ""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _REG_KEY) as k:
+            v, _t = winreg.QueryValueEx(k, name)
+            return str(v or "").strip()
+    except Exception:
+        return ""
+
+
+def _cfg_set(name, value):
+    if winreg is None:
+        return False
+    try:
+        if value:
+            k = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _REG_KEY, 0,
+                                   winreg.KEY_SET_VALUE)
+            try:
+                winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
+            finally:
+                winreg.CloseKey(k)
+        else:
+            try:
+                k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, _REG_KEY, 0,
+                                   winreg.KEY_SET_VALUE)
+            except FileNotFoundError:
+                return True
+            try:
+                try:
+                    winreg.DeleteValue(k, name)
+                except FileNotFoundError:
+                    pass
+            finally:
+                winreg.CloseKey(k)
+        return True
+    except Exception:
+        return False
+
+
 def _find_browser():
+    """浏览器路径只存注册表，程序目录不落任何文件"""
     base = _base_dir()
-    for name in ("browser.txt", "浏览器.txt"):
-        path = os.path.join(base, name)
-        if not os.path.isfile(path):
-            continue
-        try:
-            with open(path, "r", encoding="utf-8-sig") as fh:
-                for line in fh:
-                    s = line.strip().strip('"').strip("'")
-                    if s:
-                        s = os.path.normpath(s)
-                    if not s or s.startswith("#"):
-                        continue
-                    if os.path.isfile(s):
-                        return s
-                    break
-        except Exception:
-            pass
+    saved = _cfg_get("BrowserPath")
+    if saved:
+        saved = os.path.normpath(saved.strip().strip('"').strip("'"))
+        if os.path.isfile(saved):
+            return saved
+        # 路径失效就清掉，免得每次都白查一遍
+        _cfg_set("BrowserPath", "")
     local = os.environ.get("LOCALAPPDATA", "")
     pf = os.environ.get("ProgramFiles", "")
     pf86 = os.environ.get("ProgramFiles(x86)", "")
@@ -2174,13 +2214,11 @@ def _find_browser():
 
 
 def _save_browser(path):
-    p = os.path.join(_base_dir(), "browser.txt")
+    """写注册表，成功返回 True"""
     if path:
-        with open(p, "w", encoding="utf-8") as fh:
-            fh.write(os.path.normpath(path.strip()) + "\n")
-    else:
-        if os.path.isfile(p):
-            os.remove(p)
+        return _cfg_set("BrowserPath", os.path.normpath(path.strip()))
+    _cfg_set("BrowserPath", "")
+    return True
 
 
 def open_browser(url):
