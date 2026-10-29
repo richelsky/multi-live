@@ -133,7 +133,7 @@ HTML = r"""<!DOCTYPE html>
     <button data-n="1">1</button><button data-n="2">2</button><button data-n="4">4</button>
   </div>
   <div class="row"><span></span>
-    <button data-n="6">6</button><button data-n="8">8</button><button data-n="9">9</button>
+    <button data-n="6">6</button><button data-n="8">8</button><button data-n="9">9</button><button data-n="16">16</button>
   </div>
   <div class="row"><span>默认画质</span>
     <select id="defQn">
@@ -144,6 +144,13 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span>批量</span>
     <button id="applyQn">画质用于全部</button><button id="reloadAll">全部刷新</button>
   </div>
+  <div class="row"><span>轮播</span>
+    <button id="btnRotate">开启轮播</button>
+    <select id="rotateSec">
+      <option value="10">10 秒</option><option value="20">20 秒</option>
+      <option value="30">30 秒</option><option value="60">60 秒</option>
+    </select>
+  </div>
   <div class="row"><span>浏览器</span>
     <input id="browserPath" class="path" placeholder="chrome.exe 完整路径" autocomplete="off" spellcheck="false">
   </div>
@@ -153,7 +160,7 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span></span>
     <button id="btnQuit">退出程序</button>
   </div>
-  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
+  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
 </div>
 
 <div id="toast"></div>
@@ -191,16 +198,17 @@ var PLATFORMS = {
   douyin:   {name:"抖音",  qn:true,  ph:"房间号"}
 };
 
-var state = { count:4, qn:"流畅", items:[] };
-for(var i=0;i<9;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
+var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30 };
+for(var i=0;i<16;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
 
 try{
   var s = JSON.parse(localStorage.getItem(KEY) || "null");
   if(s){
-    if(s.count) state.count = s.count;
+    if(s.count) state.count = Math.min(16, Math.max(1, s.count));
     if(s.qn) state.qn = s.qn;
+    if(s.rotateSec) state.rotateSec = +s.rotateSec || 30;
     if(s.items) s.items.forEach(function(it,i){
-      if(i<9 && it){
+      if(i<16 && it){
         state.items[i].platform = PLATFORMS[it.platform] ? it.platform : "douyu";
         state.items[i].rid = it.rid || "";
         state.items[i].qn = it.qn || state.qn;
@@ -213,7 +221,7 @@ try{
 function save(){
   try{
     localStorage.setItem(KEY, JSON.stringify({
-      count:state.count, qn:state.qn,
+      count:state.count, qn:state.qn, rotateSec:state.rotateSec,
       items:state.items.map(function(c){
         return {platform:c.platform, rid:c.rid, qn:c.qn, muted:c.muted};
       })
@@ -259,7 +267,7 @@ function colsFor(n){
   if(n===3) return 3;
   if(n===4) return 2;
   if(n===5||n===6) return 3;
-  if(n===8) return 4;
+  if(n===8 || n===16) return 4;
   return 3;
 }
 
@@ -449,7 +457,70 @@ function layout(){
   });
 }
 
-function setSolo(i){ solo = i; layout(); }
+var rotateTimer = null;
+
+function activeCells(){
+  var out = [];
+  for(var i=0;i<state.count;i++){
+    var c = cells[i], it = state.items[i];
+    if(!c || !it.rid) continue;
+    if(c.video.error) continue;
+    if(c.video.readyState < 2) continue;
+    if(c.video.paused && solo !== i) continue;
+    out.push(i);
+  }
+  return out;
+}
+
+function syncRotateUI(){
+  var b = document.getElementById("btnRotate");
+  if(b) b.textContent = state.rotate ? "关闭轮播" : "开启轮播";
+  var sel = document.getElementById("rotateSec");
+  if(sel) sel.value = String(state.rotateSec);
+}
+
+function stopRotate(silent){
+  if(rotateTimer){ clearInterval(rotateTimer); rotateTimer = null; }
+  var was = state.rotate;
+  state.rotate = false;
+  syncRotateUI();
+  if(!silent && was) toast("轮播已关");
+}
+
+function nextRotate(){
+  var list = activeCells();
+  if(list.length < 2){
+    if(list.length === 1 && solo !== list[0]) setSolo(list[0]);
+    return;
+  }
+  var pos = list.indexOf(solo);
+  var nxt = list[(pos + 1) % list.length];
+  setSolo(nxt);
+}
+
+function startRotate(){
+  var list = activeCells();
+  if(!list.length){ toast("现在没有正在播的窗口"); return false; }
+  state.rotate = true;
+  if(rotateTimer){ clearInterval(rotateTimer); rotateTimer = null; }
+  if(solo < 0 || list.indexOf(solo) < 0) setSolo(list[0]);
+  rotateTimer = setInterval(nextRotate, Math.max(5, state.rotateSec) * 1000);
+  syncRotateUI();
+  return true;
+}
+
+function toggleRotate(){
+  if(state.rotate){ stopRotate(); return; }
+  if(startRotate()){
+    toast(activeCells().length > 1 ? ("轮播已开，每 " + state.rotateSec + " 秒换一格")
+                                   : "只有一路在播，先开着");
+  }
+}
+
+function setSolo(i){
+  if(i < 0 && state.rotate) stopRotate(true);
+  solo = i; layout();
+}
 
 function closeCell(i){
   var c = cells[i];
@@ -647,6 +718,7 @@ function syncAll(){
     b.classList.toggle("on", +b.dataset.n === state.count);
   });
   document.getElementById("defQn").value = state.qn;
+  syncRotateUI();
 }
 
 // ---------- 全局 ----------
@@ -654,6 +726,7 @@ document.querySelectorAll("#panel [data-n]").forEach(function(b){
   b.addEventListener("click", function(){
     var n = +b.dataset.n;
     if(n === state.count) return;
+    if(state.rotate) stopRotate(true);
     cells.forEach(teardown);
     state.count = n;
     if(solo >= n) solo = -1;
@@ -678,6 +751,14 @@ document.getElementById("applyQn").addEventListener("click", function(){
 
 document.getElementById("reloadAll").addEventListener("click", function(){
   cells.forEach(function(c){ if(state.items[c.i].rid) play(c.i); });
+});
+
+document.getElementById("btnRotate").addEventListener("click", toggleRotate);
+
+document.getElementById("rotateSec").addEventListener("change", function(e){
+  state.rotateSec = +e.target.value || 30;
+  save();
+  if(state.rotate) startRotate();
 });
 
 document.getElementById("btnMuteAll").addEventListener("click", muteAll);
