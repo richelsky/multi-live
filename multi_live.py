@@ -1238,13 +1238,33 @@ document.addEventListener("keydown", function(e){
 
   if(e.key === " " || e.code === "Space"){
     e.preventDefault();
+    if(pollIsOpen()){
+      var pv = pollSlots[pollActive] && pollSlots[pollActive].v;
+      if(pv){ if(pv.paused) pv.play().catch(function(){}); else pv.pause(); }
+      return;
+    }
     if(selected >= 0) togglePlay(selected);
     else toast("先点一下要控制的画面");
     return;
   }
-  if(e.key === "Escape" && solo>=0){ setSolo(-1); return; }
-  if(e.key === "ArrowLeft"){ e.preventDefault(); rotateStep(-1, false); return; }
-  if(e.key === "ArrowRight"){ e.preventDefault(); rotateStep(1, false); return; }
+  if(e.key === "Escape"){
+    if(pollIsOpen()){
+      var pp = document.getElementById("pollPanel");
+      if(pp && pp.classList.contains("on")){ pp.classList.remove("on"); return; }
+    }
+    if(solo>=0){ setSolo(-1); return; }
+    return;
+  }
+  if(e.key === "ArrowLeft"){
+    e.preventDefault();
+    if(pollIsOpen()){ pollAdvance(-1, false); return; }
+    rotateStep(-1, false); return;
+  }
+  if(e.key === "ArrowRight"){
+    e.preventDefault();
+    if(pollIsOpen()){ pollAdvance(1, false); return; }
+    rotateStep(1, false); return;
+  }
   if(e.key === "f" || e.key === "F"){ toggleFull(); return; }
   if(e.key === "m" || e.key === "M"){ muteAll(); return; }
   if(e.key >= "1" && e.key <= "9"){
@@ -1419,7 +1439,7 @@ function probePoll(manual){
     });
     pollSave();
     renderPollList(); pollUpdateStat();
-    if(poll.on) pollEnsureCurrent();
+    pollEnsureCurrent();
     if(manual) toast("检查完成，" + pollLiveItems().length + " 路在播");
   }).catch(function(){
     if(stat) stat.textContent = "检查失败";
@@ -1429,15 +1449,24 @@ function probePoll(manual){
 
 function pollEnsureCurrent(){
   var list = pollLiveItems();
-  if(!list.length){ pollStop(); pollSetMsg("没有在播的房间，等下次检查"); return; }
+  if(!list.length){
+    if(poll.on) pollStop();
+    pollSetMsg("没有在播的房间，等下次检查");
+    return;
+  }
+  pollSetMsg("");
   var cur = pollSlots[pollActive].id;
   var ok = list.some(function(it){ return it.id === cur; });
-  if(!ok){
-    poll.index = 0;
-    pollLoad(pollActive, list[0], !poll.sound).then(function(g){
-      if(g){ pollActivate(pollActive); pollPreloadNext(); pollUpdateNow(); }
-    });
-  }
+  if(ok) return;
+  // 两路都空：直接铺第一路；已经手动看着别的且没在轮询：不抢
+  var empty = !pollSlots[0].id && !pollSlots[1].id;
+  if(!empty && !poll.on) return;
+  poll.index = 0;
+  pollLoad(pollActive, list[0], !poll.sound).then(function(g){
+    if(g){ pollActivate(pollActive); pollPreloadNext(); }
+    pollUpdateNow();
+  });
+  pollUpdateNow();
 }
 
 var pollSlots = [
@@ -1594,6 +1623,11 @@ function pollResetTimer(){
   if(poll.on) pollTimer = setInterval(function(){ pollAdvance(1, true); }, Math.max(5, poll.rotSec) * 1000);
 }
 
+function pollIsOpen(){
+  var v = document.getElementById("pollView");
+  return !!(v && v.classList.contains("on"));
+}
+
 function pollAdvance(dir, silent){
   var list = pollLiveItems();
   if(!list.length){ if(!silent) toast("没有在播的窗口"); return; }
@@ -1669,7 +1703,7 @@ function openPoll(){
   renderPollList(); pollUpdateStat();
   pollApplySound();
   syncPollWho();
-  if(!poll.items.length) pollSetMsg("还没有轮询列表<br>点右上角“列表”添加房间号或直链");
+  pollSetMsg(poll.items.length ? "" : "还没有轮询列表<br>点右上角“列表”添加房间号或直链");
   probePoll(false);
   schedulePollCheck();
 }
