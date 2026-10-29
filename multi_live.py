@@ -50,6 +50,13 @@ HTML = r"""<!DOCTYPE html>
   .empty .tip{font-size:11.5px;color:#8d95a4}
   .cell.on .empty{display:none}
 
+  .who{position:absolute;left:6px;top:5px;z-index:4;max-width:calc(100% - 78px);
+    padding:2px 7px;border-radius:5px;background:#000000a6;color:#fff;font-size:11px;
+    line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    pointer-events:none;opacity:0;transition:opacity .18s}
+  .who.on{opacity:1}
+  .cell:hover .who{opacity:0}
+
   .msg{position:absolute;left:0;right:0;bottom:36px;text-align:center;font-size:12px;
     color:#5f6877;pointer-events:none;z-index:2;padding:0 10px;line-height:1.5;
     text-shadow:0 1px 3px #ffffffee}
@@ -137,6 +144,11 @@ HTML = r"""<!DOCTYPE html>
   #pollStage video.on{opacity:1}
   #pollEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     color:#8b93a3;font-size:13px;text-align:center;line-height:1.9;padding:20px}
+  #pollWho{position:absolute;left:14px;top:14px;z-index:3;max-width:62vw;
+    padding:5px 11px;border-radius:7px;background:#000000a8;color:#fff;font-size:13px;
+    line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    pointer-events:none;opacity:0;transition:opacity .2s;backdrop-filter:blur(4px)}
+  #pollWho.on{opacity:1}
   #pollBar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;
     align-items:center;gap:8px;padding:6px 12px;border-radius:22px;background:#000000a8;
     color:#e5e7eb;font-size:12px;backdrop-filter:blur(6px);z-index:4}
@@ -210,6 +222,9 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span>轮播声音</span>
     <button id="btnRotSound">轮播声音 关</button>
   </div>
+  <div class="row"><span>主播名</span>
+    <button id="btnName">隐藏主播名</button>
+  </div>
   <div class="row"><span>轮询台</span>
     <button id="btnPollOpen">打开轮询台</button>
   </div>
@@ -222,7 +237,7 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span></span>
     <button id="btnQuit">退出程序</button>
   </div>
-  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
+  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>每格左上角的黑底小字是主播名，可在上面开关。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
 </div>
 
 <div id="pollView">
@@ -237,6 +252,7 @@ HTML = r"""<!DOCTYPE html>
   <div id="pollStage">
     <video id="pv0" muted playsinline></video>
     <video id="pv1" muted playsinline></video>
+    <div id="pollWho"></div>
     <div id="pollEmpty">还没有轮询列表<br>点右上角“列表”添加房间号或直链</div>
     <div id="pollBar">
       <button id="pollPrev" title="上一个">‹</button>
@@ -302,7 +318,7 @@ var PLATFORMS = {
   douyin:   {name:"抖音",  qn:true,  ph:"房间号"}
 };
 
-var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false };
+var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true };
 for(var i=0;i<16;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
 
 try{
@@ -312,12 +328,14 @@ try{
     if(s.qn) state.qn = s.qn;
     if(s.rotateSec) state.rotateSec = +s.rotateSec || 30;
     if(s.rotateSound) state.rotateSound = true;
+    if(s.showName === false) state.showName = false;
     if(s.items) s.items.forEach(function(it,i){
       if(i<16 && it){
         state.items[i].platform = PLATFORMS[it.platform] ? it.platform : "douyu";
         state.items[i].rid = it.rid || "";
         state.items[i].qn = it.qn || state.qn;
         state.items[i].muted = it.muted !== false;
+        state.items[i].name = it.name || "";
       }
     });
   }
@@ -327,8 +345,9 @@ function save(){
   try{
     localStorage.setItem(KEY, JSON.stringify({
       count:state.count, qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
+      showName:state.showName,
       items:state.items.map(function(c){
-        return {platform:c.platform, rid:c.rid, qn:c.qn, muted:c.muted};
+        return {platform:c.platform, rid:c.rid, qn:c.qn, muted:c.muted, name:c.name || ""};
       })
     }));
   }catch(e){}
@@ -390,6 +409,7 @@ function build(){
     el.className = "cell";
     el.innerHTML =
       '<video muted playsinline disablepictureinpicture></video>' +
+      '<div class="who"></div>' +
       '<div class="empty"><span class="num"></span>' +
         '<input type="text" placeholder="房间号或直播间链接" autocomplete="off" spellcheck="false">' +
         '<div class="tip">粘直播间链接也行，回车</div></div>' +
@@ -421,6 +441,7 @@ function build(){
       ctlIn:el.querySelector(".ctl input"),
       pfSel:el.querySelector("select.pf"),
       qnSel:el.querySelector("select.qn"),
+      who:el.querySelector(".who"),
       muteBtn:el.querySelector('[data-a="mute"]'),
       playBtn:el.querySelector('[data-a="play"]'),
       player:null, kind:"", token:0, retry:null
@@ -644,6 +665,50 @@ function toggleRotate(){
   }
 }
 
+var nameCache = {};
+
+function setNameCell(c, name){
+  if(!c || !c.who) return;
+  c.who.textContent = name || "";
+  c.who.title = name || "";
+  c.who.classList.toggle("on", !!(name && state.showName));
+}
+
+function syncNameCells(){
+  cells.forEach(function(c, i){
+    var it = state.items[i];
+    setNameCell(c, it && it.name ? it.name : "");
+  });
+  if(typeof syncPollWho === "function") syncPollWho();
+}
+
+function loadName(item){
+  if(!item || !item.rid) return Promise.resolve("");
+  if(item.name) return Promise.resolve(item.name);
+  var key = item.platform + ":" + item.rid;
+  if(nameCache[key]) return Promise.resolve(nameCache[key]);
+  var url = "/api/name?platform=" + encodeURIComponent(item.platform) +
+            "&rid=" + encodeURIComponent(item.rid);
+  return fetch(url).then(function(r){ return r.json(); }).then(function(d){
+    var n = (d && d.name) || "";
+    if(n){ nameCache[key] = n; item.name = n; save(); }
+    return n;
+  }).catch(function(){ return ""; });
+}
+
+function toggleName(){
+  state.showName = !state.showName;
+  save();
+  syncNameUI();
+  toast(state.showName ? "主播名已显示" : "主播名已隐藏");
+}
+
+function syncNameUI(){
+  var b = document.getElementById("btnName");
+  if(b) b.textContent = state.showName ? "隐藏主播名" : "显示主播名";
+  syncNameCells();
+}
+
 function setSolo(i){
   if(i < 0 && state.rotate) stopRotate(true);
   solo = i; layout();
@@ -654,6 +719,8 @@ function closeCell(i){
   if(!c) return;
   teardown(c);
   state.items[i].rid = "";
+  state.items[i].name = "";
+  setNameCell(c, "");
   save();
   c.el.classList.remove("on", "paused");
   setMsg(c, "");
@@ -708,6 +775,7 @@ function play(i){
   if(!c) return;
   var item = state.items[i];
   teardown(c);
+  setNameCell(c, "");
   c.token++;
   var tk = c.token;
 
@@ -721,6 +789,10 @@ function play(i){
   c.el.classList.add("on");
   setMsg(c, "取流中…");
   syncCell(c);
+
+  loadName(item).then(function(n){
+    if(tk === c.token && n) setNameCell(c, n);
+  });
 
   fetchStream(item).then(function(d){
     if(tk !== c.token) return;
@@ -857,6 +929,7 @@ function syncAll(){
   });
   document.getElementById("defQn").value = state.qn;
   syncRotateUI();
+  if(typeof syncNameUI === "function") syncNameUI();
 }
 
 // ---------- 全局 ----------
@@ -903,6 +976,8 @@ document.getElementById("rotateSec").addEventListener("change", function(e){
 });
 
 document.getElementById("btnRotSound").addEventListener("click", toggleRotSound);
+
+document.getElementById("btnName").addEventListener("click", toggleName);
 
 document.getElementById("btnMuteAll").addEventListener("click", muteAll);
 document.getElementById("btnPauseAll").addEventListener("click", pauseAll);
@@ -1270,13 +1345,48 @@ function pollActivate(i){
   pollApplySound();
 }
 
+var pollNameTried = {};
+
+function syncPollWho(){
+  var who = document.getElementById("pollWho");
+  if(!who) return;
+  var list = pollLiveItems();
+  var it = list.length ? list[poll.index % list.length] : null;
+  var n = (it && it.name) ? it.name : "";
+  who.textContent = n;
+  who.title = n;
+  who.classList.toggle("on", !!(n && state.showName));
+}
+
+function pollEnsureName(it){
+  if(!it || it.name || it.platform === "direct") return;
+  if(pollNameTried[it.id]) return;
+  pollNameTried[it.id] = 1;
+  fetch("/api/name?platform=" + encodeURIComponent(it.platform) +
+        "&rid=" + encodeURIComponent(it.rid))
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(d && d.name){
+        it.name = d.name;
+        pollSave();
+        renderPollList();
+        syncPollWho();
+      }
+    }).catch(function(){});
+}
+
 function pollUpdateNow(){
   var list = pollLiveItems();
   var el = document.getElementById("pollNow");
-  if(!el) return;
-  if(!list.length){ el.textContent = "没有在播"; return; }
+  if(!list.length){
+    if(el) el.textContent = "没有在播";
+    syncPollWho();
+    return;
+  }
   var it = list[poll.index % list.length];
-  el.textContent = (poll.index + 1) + "/" + list.length + "  " + pollName(it);
+  if(el) el.textContent = (poll.index + 1) + "/" + list.length + "  " + pollName(it);
+  pollEnsureName(it);
+  syncPollWho();
 }
 
 function pollPreloadNext(){
@@ -1367,6 +1477,7 @@ function openPoll(){
   });
   renderPollList(); pollUpdateStat();
   pollApplySound();
+  syncPollWho();
   if(!poll.items.length) pollSetMsg("还没有轮询列表<br>点右上角“列表”添加房间号或直链");
   probePoll(false);
   schedulePollCheck();
@@ -1706,6 +1817,46 @@ def _anchor_name(platform, rid):
     return ""
 
 
+_NAME_CACHE = {}
+_NAME_LOCK = threading.Lock()
+_NAME_TTL = 1800
+
+
+def _note_name(platform, rid, name):
+    name = (str(name or "")).strip()[:40]
+    if not name:
+        return
+    with _NAME_LOCK:
+        _NAME_CACHE[(platform, rid)] = (name, time.time())
+
+
+def _name_cached(platform, rid, force=False):
+    """带缓存的主播名，缓存 30 分钟，取不到返回空串"""
+    if not rid:
+        return ""
+    key = (platform, rid)
+    now = time.time()
+    with _NAME_LOCK:
+        hit = _NAME_CACHE.get(key)
+    if hit and not force and now - hit[1] < _NAME_TTL:
+        return hit[0]
+    if platform == "douyin":
+        try:
+            _ok, name, _err = _dy_probe(rid)
+        except Exception:
+            name = ""
+    elif platform in ("douyu", "huya", "bilibili"):
+        name = _anchor_name(platform, rid)
+    else:
+        name = ""
+    if name:
+        _note_name(platform, rid, name)
+    else:
+        with _NAME_LOCK:
+            return (hit[0] if hit else "")
+    return name
+
+
 def _dy_room_locked(rid):
     with _dy_lock:
         if not _dy_cookie_ready():
@@ -1827,6 +1978,8 @@ def fetch_douyin(rid, qn):
     if status not in (2,):
         raise RuntimeError("直播间当前不可播放（status=%s）" % status)
 
+    _note_name("douyin", rid, (room.get("owner") or {}).get("nickname"))
+
     su = room.get("stream_url") or {}
     flv_map = su.get("flv_pull_url") or {}
     hls_map = su.get("hls_pull_url_map") or {}
@@ -1883,6 +2036,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         if u.path == "/api/ping":
             self._send(200, "ok")
+            return
+        if u.path == "/api/name":
+            q = parse_qs(u.query)
+            platform = (q.get("platform") or [""])[0].strip().lower()
+            rid = (q.get("rid") or [""])[0].strip()
+            if not rid.isdigit():
+                self._json({"name": ""})
+                return
+            try:
+                self._json({"name": _name_cached(platform, rid)})
+            except Exception:
+                self._json({"name": ""})
             return
         if u.path == "/api/browser":
             self._json({"path": _find_browser(), "dir": _base_dir()})
