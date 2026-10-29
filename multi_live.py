@@ -14,6 +14,8 @@ import webbrowser
 import urllib.parse
 import urllib.request
 import http.cookiejar
+import ssl
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -113,9 +115,60 @@ HTML = r"""<!DOCTYPE html>
     border-top:1px solid #e6eaf1;padding-top:9px}
   #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(6px);
     padding:6px 15px;border-radius:20px;background:#ffffffee;color:#374151;font-size:12px;
-    opacity:0;transition:.22s;pointer-events:none;z-index:30;white-space:nowrap;max-width:90vw;
+    opacity:0;transition:.22s;pointer-events:none;z-index:80;white-space:nowrap;max-width:90vw;
     box-shadow:0 6px 20px #1f243024;border:1px solid #e3e8f0}
   #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* 轮询台 */
+  body.poll-open #stage,body.poll-open .tools,body.poll-open #edge,body.poll-open #panel{visibility:hidden}
+  #pollView{position:fixed;inset:0;z-index:60;background:#0b0d12;display:none;flex-direction:column}
+  #pollView.on{display:flex}
+  #pollTop{height:44px;flex:none;display:flex;align-items:center;gap:7px;padding:0 10px;
+    background:#fff;border-bottom:1px solid #e3e8f0;font-size:12px;color:#374151}
+  #pollTop button{height:26px;padding:0 10px;border-radius:5px;border:1px solid #d8dfe9;
+    background:#f6f8fb;color:#374151;font-size:12px;cursor:pointer;font-family:inherit}
+  #pollTop button:hover{border-color:#ffb98f;color:#d9541f}
+  #pollTop .grow{flex:1}
+  #pollStat{color:#8b93a3}
+  #pollStage{position:relative;flex:1;min-height:0;background:#000}
+  #pollStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;
+    opacity:0;transition:opacity .15s}
+  #pollStage video.on{opacity:1}
+  #pollEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:#8b93a3;font-size:13px;text-align:center;line-height:1.9;padding:20px}
+  #pollBar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;
+    align-items:center;gap:8px;padding:6px 12px;border-radius:22px;background:#000000a8;
+    color:#e5e7eb;font-size:12px;backdrop-filter:blur(6px);z-index:4}
+  #pollBar button{width:28px;height:26px;border-radius:50%;border:1px solid #ffffff33;
+    background:#ffffff14;color:#fff;cursor:pointer;font-size:14px;line-height:1;font-family:inherit}
+  #pollBar button:hover{background:#ff7a2f;border-color:#ff7a2f}
+  #pollNow{max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd2dc}
+  #pollPanel{position:absolute;right:0;top:44px;bottom:0;width:312px;z-index:5;background:#fff;
+    border-left:1px solid #e3e8f0;box-shadow:-8px 0 24px #0000001a;padding:10px 12px;
+    overflow:auto;transform:translateX(100%);transition:transform .2s}
+  #pollPanel.on{transform:none}
+  #pollPanel h4{margin:0 0 8px;font-size:12px;color:#6b7280;display:flex;align-items:center}
+  #pollPanel h4 .grow{flex:1}
+  #pollPanel h4 button{border:0;background:none;color:#8b93a3;font-size:16px;cursor:pointer}
+  .pitem{display:flex;align-items:center;gap:7px;padding:6px 4px;border-bottom:1px solid #eef1f6;
+    font-size:12px;color:#374151;cursor:pointer}
+  .pitem:hover{background:#f7f9fc}
+  .pitem .dot{width:7px;height:7px;border-radius:50%;background:#c9cfd9;flex:none}
+  .pitem.ok .dot{background:#22a06b}
+  .pitem.bad .dot{background:#d95c3a}
+  .pitem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pitem .st{font-size:10px;color:#9aa2b1;flex:none}
+  .pitem .del{border:0;background:none;color:#b6bdc9;font-size:14px;cursor:pointer;padding:0 2px}
+  .pitem .del:hover{color:#d95c3a}
+  .pollAdd{display:flex;gap:4px;margin-top:9px}
+  .pollAdd select{width:66px;padding:4px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;font-family:inherit}
+  .pollAdd input{flex:1;min-width:0;padding:4px 6px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;outline:none;font-family:inherit}
+  .pollAdd button{padding:4px 8px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;cursor:pointer;font-family:inherit}
+  .pollAdd button:hover{border-color:#ffb98f;color:#d9541f}
+  .pollCfg{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:#6b7280}
+  .pollCfg input{width:52px;padding:4px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;text-align:center;font-family:inherit}
+  .pollCfg button{padding:4px 8px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;cursor:pointer;font-family:inherit}
+  .pollCfg button:hover{border-color:#ffb98f;color:#d9541f}
+  .pollTip{margin-top:9px;padding-top:8px;border-top:1px solid #eef1f6;color:#9aa2b1;font-size:10.5px;line-height:1.7}
 </style>
 </head>
 <body>
@@ -153,6 +206,9 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span>轮播声音</span>
     <button id="btnRotSound">轮播声音 关</button>
   </div>
+  <div class="row"><span>轮询台</span>
+    <button id="btnPollOpen">打开轮询台</button>
+  </div>
   <div class="row"><span>浏览器</span>
     <input id="browserPath" class="path" placeholder="chrome.exe 完整路径" autocomplete="off" spellcheck="false">
   </div>
@@ -163,6 +219,48 @@ HTML = r"""<!DOCTYPE html>
     <button id="btnQuit">退出程序</button>
   </div>
   <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
+</div>
+
+<div id="pollView">
+  <div id="pollTop">
+    <button id="pollBack">← 返回分屏</button>
+    <span id="pollTitle">轮询台</span>
+    <span id="pollStat">0 / 0 在播</span>
+    <span class="grow"></span>
+    <button id="pollSound">声音 关</button>
+    <button id="pollListBtn">列表</button>
+  </div>
+  <div id="pollStage">
+    <video id="pv0" muted playsinline></video>
+    <video id="pv1" muted playsinline></video>
+    <div id="pollEmpty">还没有轮询列表<br>点右上角“列表”添加房间号或直链</div>
+    <div id="pollBar">
+      <button id="pollPrev" title="上一个">‹</button>
+      <button id="pollPlay" title="暂停 / 播放">⏸</button>
+      <button id="pollNext" title="下一个">›</button>
+      <span id="pollNow"></span>
+    </div>
+  </div>
+  <div id="pollPanel">
+    <h4>轮询列表 <span class="grow"></span><button id="pollPanelClose">×</button></h4>
+    <div id="pollList"></div>
+    <div class="pollAdd">
+      <select id="pollPlatform">
+        <option value="douyu">斗鱼</option><option value="huya">虎牙</option>
+        <option value="bilibili">B站</option><option value="douyin">抖音</option>
+        <option value="direct">直链</option>
+      </select>
+      <input id="pollInput" placeholder="房间号或链接" autocomplete="off" spellcheck="false">
+      <button id="pollAddBtn">添加</button>
+    </div>
+    <div class="pollCfg">状态检查 <input id="pollCheckMin" type="number" min="1" max="720" value="30"> 分钟
+      <button id="pollProbe">立即检查</button>
+    </div>
+    <div class="pollCfg">轮播间隔 <input id="pollRotSec" type="number" min="5" max="600" value="30"> 秒
+      <button id="pollStart">开始轮询</button>
+    </div>
+    <div class="pollTip">只把在播的加入轮播，下播或失效的自动跳过。预载下一路，切换尽量不黑屏。</div>
+  </div>
 </div>
 
 <div id="toast"></div>
@@ -732,16 +830,10 @@ function muteAll(){
 }
 
 function toggleRotSound(){
-  state.rotateSound = !state.rotateSound;
-  save();
-  syncRotateUI();
-  if(state.rotateSound){
-    if(solo >= 0) setMute(solo, false, true);
-    toast("轮播声音已开");
-  }else{
-    muteAllSilent();
-    toast("轮播声音已关");
-  }
+  var v = !state.rotateSound;
+  if(typeof pollSetSound === "function") pollSetSound(v);
+  else { state.rotateSound = v; save(); syncRotateUI(); }
+  toast(v ? "轮播声音已开" : "轮播声音已关");
 }
 
 // ---------- 同步 ----------
@@ -801,10 +893,9 @@ document.getElementById("rotateSec").addEventListener("change", function(e){
   var v = parseInt(e.target.value, 10);
   if(!v || v < 5) v = 5;
   if(v > 600) v = 600;
-  state.rotateSec = v;
   e.target.value = v;
-  save();
-  restartRotateTimer();
+  if(typeof pollSetRotSec === "function") pollSetRotSec(v);
+  else { state.rotateSec = v; save(); restartRotateTimer(); }
 });
 
 document.getElementById("btnRotSound").addEventListener("click", toggleRotSound);
@@ -902,8 +993,436 @@ window.addEventListener("resize", layout);
 document.addEventListener("fullscreenchange", function(){ setTimeout(layout,60); });
 window.addEventListener("beforeunload", function(){ cells.forEach(teardown); });
 
+
+// ---------- 轮询台 ----------
+var POLL_KEY = "multi-live-poll-v1";
+var POLL_PLAT = {douyu:"斗鱼", huya:"虎牙", bilibili:"B站", douyin:"抖音", direct:"直链"};
+var poll = {items:[], live:{}, checkMin:30, rotSec:30, sound:false, index:0, on:false};
+
+try{
+  var pv = JSON.parse(localStorage.getItem(POLL_KEY) || "null");
+  if(pv){
+    if(Array.isArray(pv.items)) poll.items = pv.items.filter(function(x){ return x && x.id; });
+    if(pv.checkMin) poll.checkMin = Math.max(1, Math.min(720, +pv.checkMin || 30));
+    if(pv.rotSec) poll.rotSec = Math.max(5, Math.min(600, +pv.rotSec || 30));
+    if(pv.sound) poll.sound = true;
+  }
+}catch(e){}
+
+poll.sound = state.rotateSound;
+poll.rotSec = state.rotateSec;
+
+function pollSave(){
+  try{
+    localStorage.setItem(POLL_KEY, JSON.stringify({
+      items: poll.items, checkMin: poll.checkMin, rotSec: poll.rotSec, sound: poll.sound
+    }));
+  }catch(e){}
+}
+
+function pollLiveItems(){
+  return poll.items.filter(function(it){ return poll.live[it.id] && poll.live[it.id].ok; });
+}
+
+function pollName(it){
+  if(it.platform === "direct"){
+    try{ return new URL(it.direct).hostname; }catch(e){ return it.direct.slice(0, 40); }
+  }
+  return (POLL_PLAT[it.platform] || it.platform) + " " + it.rid;
+}
+
+function pollUpdateStat(){
+  var el = document.getElementById("pollStat");
+  if(el) el.textContent = pollLiveItems().length + " / " + poll.items.length + " 在播";
+}
+
+function renderPollList(){
+  var box = document.getElementById("pollList");
+  if(!box) return;
+  box.innerHTML = "";
+  if(!poll.items.length){
+    var e = document.createElement("div");
+    e.className = "pollTip";
+    e.textContent = "还没有添加。下面选平台，填房间号或直链，点添加。";
+    box.appendChild(e);
+  }
+  poll.items.forEach(function(it, idx){
+    var st = poll.live[it.id];
+    var row = document.createElement("div");
+    row.className = "pitem" + (st && st.ok ? " ok" : (st ? " bad" : ""));
+    var dot = document.createElement("span"); dot.className = "dot";
+    var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = pollName(it);
+    var state = document.createElement("span"); state.className = "st";
+    state.textContent = st ? (st.ok ? "在播" : "失效") : "未查";
+    var del = document.createElement("button"); del.className = "del"; del.textContent = "×";
+    del.title = "删除";
+    del.addEventListener("click", function(e){ e.stopPropagation(); pollRemove(idx); });
+    row.appendChild(dot); row.appendChild(nm); row.appendChild(state); row.appendChild(del);
+    row.addEventListener("click", function(){ pollJump(idx); });
+    box.appendChild(row);
+  });
+  pollUpdateStat();
+}
+
+function pollSetMsg(txt){
+  var e = document.getElementById("pollEmpty");
+  if(!e) return;
+  if(txt){ e.style.display = "flex"; e.innerHTML = txt; }
+  else e.style.display = "none";
+}
+
+function pollRemove(idx){
+  var it = poll.items[idx];
+  if(!it) return;
+  poll.items.splice(idx, 1);
+  delete poll.live[it.id];
+  pollSave(); renderPollList();
+  if(poll.on){
+    if(!poll.items.length) pollStop();
+    else pollAdvance(0, true);
+  }
+}
+
+function pollAdd(){
+  var sel = document.getElementById("pollPlatform");
+  var inp = document.getElementById("pollInput");
+  var v = (inp.value || "").trim();
+  if(!v){ toast("先填房间号或直链"); inp.focus(); return; }
+  var platform = sel.value, rid = "", direct = "";
+  if(platform === "direct"){
+    if(!/^https?:\/\//i.test(v)){ toast("直链要以 http:// 或 https:// 开头"); return; }
+    direct = v;
+  }else{
+    var r = parseInput(v, platform);
+    if(!r.rid){ toast("没认出房间号"); return; }
+    platform = r.platform || platform;
+    rid = r.rid;
+  }
+  var dup = poll.items.some(function(it){
+    return direct ? it.direct === direct : (it.platform === platform && it.rid === rid);
+  });
+  if(dup){ toast("列表里已经有了"); return; }
+  var id = "p" + Date.now() + Math.floor(Math.random() * 1000);
+  poll.items.push({id:id, platform:platform, rid:rid, direct:direct});
+  pollSave(); renderPollList(); inp.value = "";
+  toast("已添加，正在检查");
+  probePoll(true);
+}
+
+function probePoll(manual){
+  if(!poll.items.length){ pollUpdateStat(); if(manual) toast("列表是空的"); return; }
+  var stat = document.getElementById("pollStat");
+  if(stat) stat.textContent = "检查中…";
+  fetch("/api/probe", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({items: poll.items.map(function(it){
+      return {platform: it.platform, rid: it.rid, direct: it.direct};
+    })})
+  }).then(function(r){ return r.json(); }).then(function(d){
+    var res = d.results || [];
+    poll.items.forEach(function(it, i){
+      poll.live[it.id] = res[i] || {ok:false, error:"无结果"};
+    });
+    renderPollList(); pollUpdateStat();
+    if(poll.on) pollEnsureCurrent();
+    if(manual) toast("检查完成，" + pollLiveItems().length + " 路在播");
+  }).catch(function(){
+    if(stat) stat.textContent = "检查失败";
+    if(manual) toast("检查失败");
+  });
+}
+
+function pollEnsureCurrent(){
+  var list = pollLiveItems();
+  if(!list.length){ pollStop(); pollSetMsg("没有在播的房间，等下次检查"); return; }
+  var cur = pollSlots[pollActive].id;
+  var ok = list.some(function(it){ return it.id === cur; });
+  if(!ok){
+    poll.index = 0;
+    pollLoad(pollActive, list[0], !poll.sound).then(function(g){
+      if(g){ pollActivate(pollActive); pollPreloadNext(); pollUpdateNow(); }
+    });
+  }
+}
+
+var pollSlots = [
+  {v: document.getElementById("pv0"), p: null, kind: "", id: null},
+  {v: document.getElementById("pv1"), p: null, kind: "", id: null}
+];
+var pollActive = 0;
+var pollTimer = null;
+var pollCheckTimer = null;
+var pollTokens = [0, 0];
+
+function pollDestroy(i){
+  var s = pollSlots[i];
+  pollTokens[i]++;
+  if(!s) return;
+  if(s.p){
+    try{
+      if(s.kind === "hls") s.p.destroy();
+      else{
+        s.p.pause(); s.p.unload();
+        s.p.detachMediaElement(); s.p.destroy();
+      }
+    }catch(e){}
+    s.p = null;
+  }
+  s.kind = ""; s.id = null;
+  try{ s.v.removeAttribute("src"); s.v.load(); }catch(e){}
+}
+
+function pollApplySound(){
+  var on = poll.sound;
+  pollSlots.forEach(function(s, i){
+    s.v.muted = !(on && i === pollActive);
+  });
+  var b = document.getElementById("pollSound");
+  if(b) b.textContent = on ? "声音 开" : "声音 关";
+}
+
+function pollAttach(i, url, type, muted){
+  var slot = pollSlots[i], v = slot.v;
+  var isHls = (type === "hls") || /\.m3u8(\?|$)/i.test(url);
+  v.muted = muted;
+  if(isHls && window.Hls && Hls.isSupported()){
+    var h = new Hls({liveDurationInfinity:true, backBufferLength:30, maxBufferLength:15, startLevel:0, capLevelToPlayerSize:true});
+    slot.p = h; slot.kind = "hls";
+    h.on(Hls.Events.ERROR, function(_e, d){ if(d && d.fatal) pollSlotError(i); });
+    h.loadSource(url); h.attachMedia(v);
+    h.on(Hls.Events.MANIFEST_PARSED, function(){ v.play().catch(function(){}); });
+    return;
+  }
+  if(!isHls && window.flvjs && flvjs.isSupported()){
+    var fp = flvjs.createPlayer({type:"flv", isLive:true, url:url},
+      {enableWorker:false, enableStashBuffer:true, stashInitialSize:256,
+       autoCleanupSourceBuffer:true, lazyLoad:false});
+    slot.p = fp; slot.kind = "flv";
+    fp.on(flvjs.Events.ERROR, function(){ pollSlotError(i); });
+    fp.attachMediaElement(v); fp.load();
+    var pr = fp.play(); if(pr && pr.catch) pr.catch(function(){});
+    return;
+  }
+  slot.kind = "native"; v.src = url;
+  v.play().catch(function(){});
+}
+
+function pollSlotError(i){
+  if(!poll.on || i !== pollActive) return;
+  toast("这一路断了，3 秒后跳过");
+  setTimeout(function(){
+    if(poll.on && i === pollActive) pollAdvance(1, true);
+  }, 3000);
+}
+
+function pollResolve(it){
+  if(it.direct) return Promise.resolve({stream: it.direct,
+    type: /\.m3u8/i.test(it.direct) ? "hls" : "flv"});
+  return fetchStream({platform: it.platform, rid: it.rid, qn: "流畅"});
+}
+
+function pollLoad(i, it, muted){
+  pollDestroy(i);
+  var tk = ++pollTokens[i];
+  return pollResolve(it).then(function(d){
+    if(tk !== pollTokens[i]) return false;
+    pollSlots[i].id = it.id;
+    pollAttach(i, d.stream, d.type || (/\.m3u8/i.test(d.stream) ? "hls" : "flv"), muted);
+    return true;
+  }).catch(function(e){
+    if(tk === pollTokens[i] && i === pollActive) toast("取流失败：" + e.message);
+    return false;
+  });
+}
+
+function pollActivate(i){
+  pollActive = i;
+  pollSlots.forEach(function(s, j){ s.v.classList.toggle("on", j === i); });
+  pollApplySound();
+}
+
+function pollUpdateNow(){
+  var list = pollLiveItems();
+  var el = document.getElementById("pollNow");
+  if(!el) return;
+  if(!list.length){ el.textContent = "没有在播"; return; }
+  var it = list[poll.index % list.length];
+  el.textContent = (poll.index + 1) + "/" + list.length + "  " + pollName(it);
+}
+
+function pollPreloadNext(){
+  var list = pollLiveItems();
+  if(list.length < 2) return;
+  var next = list[(poll.index + 1) % list.length];
+  var slot = 1 - pollActive;
+  if(pollSlots[slot].id === next.id && pollSlots[slot].p) return;
+  pollLoad(slot, next, true);
+}
+
+function pollResetTimer(){
+  if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+  if(poll.on) pollTimer = setInterval(function(){ pollAdvance(1, true); }, Math.max(5, poll.rotSec) * 1000);
+}
+
+function pollAdvance(dir, silent){
+  var list = pollLiveItems();
+  if(!list.length){ if(!silent) toast("没有在播的窗口"); return; }
+  poll.index = (poll.index + dir + list.length) % list.length;
+  var it = list[poll.index];
+  var other = 1 - pollActive;
+  if(pollSlots[other].id === it.id && pollSlots[other].p){
+    pollActive = other;
+    pollActivate(pollActive);
+    pollSlots[pollActive].v.play().catch(function(){});
+    pollPreloadNext();
+  }else{
+    pollLoad(pollActive, it, !poll.sound).then(function(ok){
+      if(ok){ pollActivate(pollActive); pollPreloadNext(); }
+    });
+  }
+  pollResetTimer();
+  pollUpdateNow();
+  if(!silent) toast("第 " + (poll.index + 1) + " 路");
+}
+
+function pollStart(){
+  if(poll.on){ pollStop(); return; }
+  var list = pollLiveItems();
+  if(!list.length){ toast("先点“立即检查”，把在播的筛出来"); return; }
+  poll.on = true;
+  poll.index = 0;
+  pollSetMsg("");
+  pollLoad(pollActive, list[0], !poll.sound).then(function(ok){
+    if(ok){ pollActivate(pollActive); pollPreloadNext(); pollUpdateNow(); }
+  });
+  pollResetTimer();
+  document.getElementById("pollStart").textContent = "停止轮询";
+  schedulePollCheck();
+}
+
+function pollStop(){
+  poll.on = false;
+  if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+  var b = document.getElementById("pollStart");
+  if(b) b.textContent = "开始轮询";
+}
+
+function pollJump(idx){
+  var it = poll.items[idx];
+  if(!it) return;
+  var list = pollLiveItems();
+  var pos = -1;
+  list.forEach(function(x, i){ if(x.id === it.id) pos = i; });
+  if(pos < 0){ toast("这一路不在播，先检查状态"); return; }
+  poll.index = pos;
+  pollSetMsg("");
+  pollLoad(pollActive, it, !poll.sound).then(function(ok){
+    if(ok){ pollActivate(pollActive); pollPreloadNext(); pollUpdateNow(); }
+  });
+  if(poll.on) pollResetTimer();
+}
+
+function schedulePollCheck(){
+  if(pollCheckTimer){ clearInterval(pollCheckTimer); pollCheckTimer = null; }
+  pollCheckTimer = setInterval(function(){ probePoll(false); }, Math.max(1, poll.checkMin) * 60000);
+}
+
+var pollWasPlaying = [];
+function openPoll(){
+  document.getElementById("pollView").classList.add("on");
+  document.body.classList.add("poll-open");
+  document.getElementById("pollPanel").classList.add("on");
+  pollWasPlaying = [];
+  cells.forEach(function(c, i){
+    if(c.video && !c.video.paused){ pollWasPlaying.push(i); c.video.pause(); }
+  });
+  renderPollList(); pollUpdateStat();
+  pollApplySound();
+  if(!poll.items.length) pollSetMsg("还没有轮询列表<br>点右上角“列表”添加房间号或直链");
+  probePoll(false);
+  schedulePollCheck();
+}
+
+function closePoll(){
+  pollStop();
+  if(pollCheckTimer){ clearInterval(pollCheckTimer); pollCheckTimer = null; }
+  pollDestroy(0); pollDestroy(1);
+  document.getElementById("pollView").classList.remove("on");
+  document.body.classList.remove("poll-open");
+  pollWasPlaying.forEach(function(i){
+    if(cells[i] && state.items[i].rid) cells[i].video.play().catch(function(){});
+  });
+  pollWasPlaying = [];
+}
+
+function pollSetSound(v){
+  state.rotateSound = v;
+  poll.sound = v;
+  save(); pollSave();
+  if(!v) muteAllSilent();
+  syncRotateUI();
+  var pb = document.getElementById("pollSound");
+  if(pb) pb.textContent = v ? "声音 开" : "声音 关";
+  pollApplySound();
+  if(v && solo >= 0 && !document.getElementById("pollView").classList.contains("on")){
+    setMute(solo, false, true);
+  }
+}
+
+function pollSetRotSec(v){
+  v = Math.max(5, Math.min(600, parseInt(v, 10) || 30));
+  state.rotateSec = v;
+  poll.rotSec = v;
+  var a = document.getElementById("rotateSec");
+  var b = document.getElementById("pollRotSec");
+  if(a) a.value = String(v);
+  if(b) b.value = String(v);
+  save(); pollSave();
+  restartRotateTimer();
+  pollResetTimer();
+}
+
+document.getElementById("btnPollOpen").addEventListener("click", openPoll);
+document.getElementById("pollBack").addEventListener("click", closePoll);
+document.getElementById("pollPanelClose").addEventListener("click", function(){
+  document.getElementById("pollPanel").classList.remove("on");
+});
+document.getElementById("pollListBtn").addEventListener("click", function(){
+  document.getElementById("pollPanel").classList.toggle("on");
+});
+document.getElementById("pollAddBtn").addEventListener("click", pollAdd);
+document.getElementById("pollInput").addEventListener("keydown", function(e){
+  if(e.key === "Enter"){ e.preventDefault(); pollAdd(); }
+  e.stopPropagation();
+});
+document.getElementById("pollProbe").addEventListener("click", function(){ probePoll(true); });
+document.getElementById("pollStart").addEventListener("click", pollStart);
+document.getElementById("pollPrev").addEventListener("click", function(){ pollAdvance(-1, false); });
+document.getElementById("pollNext").addEventListener("click", function(){ pollAdvance(1, false); });
+document.getElementById("pollPlay").addEventListener("click", function(){
+  var v = pollSlots[pollActive].v;
+  if(v.paused) v.play().catch(function(){});
+  else v.pause();
+});
+document.getElementById("pollSound").addEventListener("click", function(){
+  pollSetSound(!poll.sound);
+});
+document.getElementById("pollCheckMin").addEventListener("change", function(e){
+  var v = parseInt(e.target.value, 10) || 30;
+  v = Math.max(1, Math.min(720, v));
+  poll.checkMin = v; e.target.value = v; pollSave(); schedulePollCheck();
+});
+document.getElementById("pollRotSec").addEventListener("change", function(e){
+  pollSetRotSec(e.target.value);
+});
+document.getElementById("pollCheckMin").value = poll.checkMin;
+document.getElementById("pollRotSec").value = poll.rotSec;
+renderPollList();
+
 // ---------- 启动 ----------
 build();
+if(location.hash === "#poll"){ setTimeout(openPoll, 400); }
 for(var i=0;i<state.count;i++){
   if(state.items[i].rid) play(i);
 }
@@ -922,6 +1441,8 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 
 # 不走系统代理，国内站点直连更稳
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+OPENER_PROBE = urllib.request.build_opener(
+    urllib.request.HTTPSHandler(context=ssl._create_unverified_context()))
 
 # 抖音需要先拿 ttwid，单独维护一个带 cookie 的 opener
 _dy_jar = http.cookiejar.CookieJar()
@@ -1104,6 +1625,41 @@ def _dy_room(rid):
         return json.loads(resp.read().decode("utf-8", "ignore"))
 
 
+def _probe_one(it):
+    try:
+        direct = (it.get("direct") or "").strip()
+        if direct:
+            if not (direct.startswith("http://") or direct.startswith("https://")):
+                return {"ok": False, "error": "直链格式不对"}
+            req = urllib.request.Request(direct, headers={
+                "User-Agent": UA, "Referer": "https://www.huya.com/",
+            })
+            with OPENER_PROBE.open(req, timeout=8) as resp:
+                resp.read(32)
+            return {"ok": True}
+        platform = (it.get("platform") or "douyu").strip().lower()
+        rid = (it.get("rid") or "").strip()
+        if not rid.isdigit():
+            return {"ok": False, "error": "房间号不对"}
+        if platform == "douyin":
+            fetch_douyin(rid, "流畅")
+        elif platform in ("douyu", "huya", "bilibili"):
+            fetch_via_upstream(platform, rid, "流畅")
+        else:
+            return {"ok": False, "error": "不认识的平台"}
+        return {"ok": True}
+    except Exception as e:
+        return {"ok": False, "error": (str(e) or type(e).__name__)[:120]}
+
+
+def _probe_items(items):
+    items = [x for x in (items or []) if isinstance(x, dict)][:100]
+    if not items:
+        return []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        return list(ex.map(_probe_one, items))
+
+
 def fetch_douyin(rid, qn):
     """抖音：本地直接问 webcast 接口，带 ttwid cookie"""
     with _dy_lock:
@@ -1237,6 +1793,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
+        if u.path == "/api/probe":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n).decode("utf-8") if n else "{}"
+                data = json.loads(raw or "{}")
+                self._json({"results": _probe_items(data.get("items"))})
+            except Exception as e:
+                self._json({"error": "检查失败：" + str(e)}, 400)
+            return
         if u.path != "/api/browser":
             self._send(404, "not found")
             return
