@@ -101,10 +101,14 @@ HTML = r"""<!DOCTYPE html>
     opacity:0;pointer-events:none;transition:transform .2s ease .3s,opacity .18s ease .3s}
   #edge:hover ~ .tools,.tools:hover,body:has(#panel.on) .tools{
     transform:translate(0,-50%);opacity:1;pointer-events:auto;transition-delay:0s}
-  .tools button{height:28px;min-width:28px;padding:0 10px;border-radius:14px;display:grid;place-items:center;
-    font-size:12px;color:#5b6472;background:#ffffff;border:1px solid #dbe1ea;
+  .tools button{width:30px;height:30px;padding:0;border-radius:50%;display:grid;place-items:center;
+    font-size:14px;color:#5b6472;background:#ffffff;border:1px solid #dbe1ea;
     cursor:pointer;opacity:.82;transition:.18s;font-family:inherit;line-height:1;
     box-shadow:0 2px 8px #1f24300f}
+  .tools button svg{display:block}
+  .tools button .i-play{display:none}
+  .tools button.playing .i-pause{display:none}
+  .tools button.playing .i-play{display:block}
   .tools button:hover{opacity:1;color:#d9541f;border-color:#ffb98f}
 
   #panel{position:fixed;right:10px;bottom:46px;width:272px;padding:13px 14px;border-radius:10px;
@@ -201,10 +205,11 @@ HTML = r"""<!DOCTYPE html>
 
 <div id="edge" title="设置"></div>
 <div class="tools">
-  <button id="btnPauseAll" title="全部暂停 / 继续">暂停全部</button>
-  <button id="btnMuteAll" title="全部静音（M）">全部静音</button>
+  <button id="btnPauseAll" title="全部暂停"><svg class="i-pause" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="4.1" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/><rect x="9.2" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.2 3.1v9.8L12.8 8z" fill="currentColor"/></svg></button>
+  <button id="btnMuteAll" title="全部静音（M）"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8.4 3.2 5.2 6H2.9v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.6 5.9 14.3 10M14.3 5.9l-3.7 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
   <button id="btnFull" title="全屏（F）">⛶</button>
   <button id="btnCfg" title="设置">⚙</button>
+  <button id="btnExit" title="退出程序"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5.1"/><path d="M4.9 4.5a4.7 4.7 0 1 0 6.2 0"/></svg></button>
 </div>
 
 <div id="panel">
@@ -894,7 +899,8 @@ function pauseAll(){
     if(anyPlaying) c.video.pause();
     else { var p = c.video.play(); if(p && p.catch) p.catch(function(){}); }
   });
-  document.getElementById("btnPauseAll").textContent = anyPlaying ? "继续全部" : "暂停全部";
+  var pb = document.getElementById("btnPauseAll");
+  if(pb){ pb.classList.toggle("playing", anyPlaying); pb.title = anyPlaying ? "继续全部" : "全部暂停"; }
 }
 
 // ---------- 声音 ----------
@@ -1058,13 +1064,16 @@ document.getElementById("browserReset").addEventListener("click", function(){
 
 loadBrowserPath();
 
-document.getElementById("btnQuit").addEventListener("click", function(){
+function quitApp(){
   if(!confirm("关掉本地服务并退出？")) return;
   fetch("/api/quit").catch(function(){});
   setTimeout(function(){
     document.body.innerHTML = '<div style="display:flex;height:100%;align-items:center;justify-content:center;font:14px sans-serif;color:#6b7280">已退出，这个页面可以关了</div>';
   }, 400);
-});
+}
+
+document.getElementById("btnQuit").addEventListener("click", quitApp);
+document.getElementById("btnExit").addEventListener("click", quitApp);
 
 document.addEventListener("keydown", function(e){
   var t = e.target;
