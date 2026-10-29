@@ -109,6 +109,10 @@ HTML = r"""<!DOCTYPE html>
   .tools button .i-play{display:none}
   .tools button.playing .i-pause{display:none}
   .tools button.playing .i-play{display:block}
+  .tools button .i-sound{display:none}
+  .tools button.sounding .i-muted{display:none}
+  .tools button.sounding .i-sound{display:block}
+
   .tools button:hover{opacity:1;color:#d9541f;border-color:#ffb98f}
 
   #panel{position:fixed;right:10px;bottom:46px;width:272px;padding:13px 14px;border-radius:10px;
@@ -206,11 +210,12 @@ HTML = r"""<!DOCTYPE html>
 <div id="edge" title="设置"></div>
 <div class="tools">
   <button id="btnPauseAll" title="全部暂停"><svg class="i-pause" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="4.1" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/><rect x="9.2" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.2 3.1v9.8L12.8 8z" fill="currentColor"/></svg></button>
-  <button id="btnMuteAll" title="全部静音（M）"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8.4 3.2 5.2 6H2.9v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.6 5.9 14.3 10M14.3 5.9l-3.7 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+  <button id="btnMuteAll" title="声音（点开选模式）"><svg class="i-muted" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8.4 3.2 5.2 6H2.9v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.6 5.9 14.3 10M14.3 5.9l-3.7 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><svg class="i-sound" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M7.9 3.2 4.7 6H2.4v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.3 5.9a3 3 0 0 1 0 4.2M12.4 4.2a5.6 5.6 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
   <button id="btnFull" title="全屏（F）">⛶</button>
   <button id="btnCfg" title="设置">⚙</button>
   <button id="btnExit" title="退出程序"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5.1"/><path d="M4.9 4.5a4.7 4.7 0 1 0 6.2 0"/></svg></button>
 </div>
+
 
 <div id="panel">
   <h4>设置</h4>
@@ -234,10 +239,10 @@ HTML = r"""<!DOCTYPE html>
   </div>
   <div class="row"><span>轮播</span>
     <button id="btnRotate">开启轮播</button>
-    <input id="rotateSec" type="number" min="5" max="600" step="5" value="30" title="轮播秒数，5-600">
+    <input id="rotateSec" type="number" min="5" max="600" step="5" value="30" title="轮播与轮播声音的间隔秒数，5-600">
   </div>
-  <div class="row"><span>轮播声音</span>
-    <button id="btnRotSound">轮播声音 关</button>
+  <div class="row"><span>多路声音</span>
+    <button id="btnMultiSound">关</button>
   </div>
   <div class="row"><span>轮询台</span>
     <button id="btnPollOpen">打开轮询台</button>
@@ -256,7 +261,8 @@ HTML = r"""<!DOCTYPE html>
   </div>
   <div class="note" id="panelNote" style="display:none">
     支持斗鱼 / 虎牙 / B站 / 抖音。每格左上角选平台，粘直播间链接也能认。虎牙只有原画一档，没得选。<br><br>
-    画质默认取各平台最低一档（斗鱼是高清 900k，其余平台是流畅），不会一开机就拉原画。默认静音，点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>
+    画质默认取各平台最低一档（斗鱼是高清 900k，其余平台是流畅），不会一开机就拉原画。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>
+    声音有两种玩法。默认独听：点某一格的喇叭只听那一路。设置里把“多路声音”打开后，各格喇叭变成独立开关，可以同时开几路。右侧工具栏的喇叭图标只管声音：画面没轮播时是“全部静音 ↔ 声音轮播”，画面不动，声音按上面那行的秒数在格子之间换；画面轮播开着时变成“全部静音 ↔ 声音跟随画面”，放大哪格响哪格。设置里的“轮播”只管画面，不动声音。<br><br>
     最多 16 格。轮播在放大的画面里按顺序切有画面的格子，报错的跳过；秒数 5-600，← → 手动切。<br><br>
     每格左上角的黑底小字是主播名，可在上面开关。浏览器路径存注册表，程序目录不会多出文件。
   </div>
@@ -479,7 +485,8 @@ var PLATFORMS = {
   douyin:   {name:"抖音",  qn:true,  ph:"房间号"}
 };
 
-var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true };
+var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true,
+              audioMode:"mute", soloAudio:-1, multiSound:false, audioRotate:false };
 for(var i=0;i<16;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
 
 try{
@@ -489,6 +496,10 @@ try{
     if(s.qn) state.qn = s.qn;
     if(s.rotateSec) state.rotateSec = +s.rotateSec || 30;
     if(s.rotateSound) state.rotateSound = true;
+    if(s.audioMode) state.audioMode = s.audioMode;
+    if(typeof s.soloAudio === "number") state.soloAudio = s.soloAudio;
+    if(s.multiSound) state.multiSound = true;
+    if(s.audioRotate) state.audioRotate = true;
     if(s.showName === false) state.showName = false;
     if(s.items) s.items.forEach(function(it,i){
       if(i<16 && it){
@@ -515,7 +526,8 @@ function save(){
     localStorage.setItem(KEY, JSON.stringify({
       ver:2,
       count:state.count, qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
-      showName:state.showName,
+      showName:state.showName, audioMode:state.audioMode, soloAudio:state.soloAudio,
+      multiSound:state.multiSound, audioRotate:state.audioRotate,
       items:state.items.map(function(c){
         return {platform:c.platform, rid:c.rid, qn:c.qn, qnPlat:c.qnPlat || "", muted:c.muted, name:c.name || ""};
       })
@@ -777,14 +789,18 @@ function syncRotateUI(){
   if(b) b.textContent = state.rotate ? "关闭轮播" : "开启轮播";
   var sel = document.getElementById("rotateSec");
   if(sel) sel.value = String(state.rotateSec);
-  var snd = document.getElementById("btnRotSound");
-  if(snd) snd.textContent = state.rotateSound ? "轮播声音 开" : "轮播声音 关";
 }
 
 function stopRotate(silent){
   if(rotateTimer){ clearInterval(rotateTimer); rotateTimer = null; }
   var was = state.rotate;
   state.rotate = false;
+  // 之前是跟随画面，停了之后固定听当前放大那一格
+  if(state.audioMode === "follow"){
+    state.audioMode = (solo >= 0) ? "solo" : "mute";
+    if(solo >= 0) state.soloAudio = solo;
+    applyAudioMode();
+  }
   syncRotateUI();
   if(!silent && was) toast("轮播已关");
 }
@@ -795,7 +811,7 @@ function restartRotateTimer(){
 }
 
 function applyRotateSound(i){
-  if(state.rotateSound && i >= 0) setMute(i, false, true);
+  if(state.audioMode === "rotate" || state.audioMode === "follow") applyAudioMode();
 }
 
 function rotateStep(dir, silent){
@@ -822,10 +838,15 @@ function startRotate(){
   var list = activeCells();
   if(!list.length){ toast("现在没有正在播的窗口"); return false; }
   state.rotate = true;
+  // 画面开始轮播，独立的声音轮播就没意义了，改成跟随放大格
+  if(state.audioMode === "audioRotate"){
+    stopAudioRotate(true);
+    state.audioMode = "follow";
+    state.soloAudio = (solo >= 0) ? solo : list[0];
+  }
   if(rotateTimer){ clearInterval(rotateTimer); rotateTimer = null; }
   if(solo < 0 || list.indexOf(solo) < 0) setSolo(list[0]);
-  if(state.rotateSound) applyRotateSound(solo);
-  else muteAllSilent();
+  applyAudioMode();
   restartRotateTimer();
   syncRotateUI();
   return true;
@@ -886,6 +907,8 @@ function syncNameUI(){
 function setSolo(i){
   if(i < 0 && state.rotate) stopRotate(true);
   solo = i; layout();
+  if(state.audioMode === "follow" && solo < 0) state.audioMode = "mute";
+  if(state.audioMode === "rotate" || state.audioMode === "follow") applyAudioMode();
 }
 
 function closeCell(i){
@@ -1067,17 +1090,123 @@ function applyMute(c){
   c.muteBtn.classList.toggle("live", !state.items[c.i].muted);
 }
 
-function setMute(i, muted, silent){
-  state.items.forEach(function(it, j){ it.muted = (j===i) ? muted : true; });
+function syncSoundUI(){
+  var mode = state.audioMode || "mute";
+  var btn = document.getElementById("btnMuteAll");
+  if(btn){
+    btn.classList.toggle("sounding", mode !== "mute");
+    btn.title = state.rotate ? "全部静音 / 声音跟随画面" : "全部静音 / 声音轮播";
+  }
+  var mb = document.getElementById("btnMultiSound");
+  if(mb) mb.textContent = state.multiSound ? "开" : "关";
+}
+
+function applyAudioMode(){
+  var m = state.audioMode || "mute";
+  state.rotateSound = (m === "rotate");
+  if(m !== "manual"){
+    state.items.forEach(function(it, j){
+      if(m === "follow") it.muted = (j !== solo);
+      else if(m === "rotate" || m === "audioRotate" || m === "solo") it.muted = (j !== state.soloAudio);
+      else if(m === "all") it.muted = false;
+      else it.muted = true;
+    });
+  }
   cells.forEach(applyMute);
+  syncSoundUI();
   save();
+}
+
+function setMute(i, muted, silent){
+  // 允许多路：只动这一格，其它不动
+  if(state.multiSound){
+    state.audioMode = "manual";
+    state.items[i].muted = !!muted;
+    cells.forEach(applyMute);
+    syncSoundUI();
+    save();
+    if(!silent) toast(muted ? ("第 " + (i+1) + " 格已静音") : ("第 " + (i+1) + " 格出声"));
+    return;
+  }
+  state.audioMode = muted ? "mute" : (state.rotate ? "follow" : "solo");
+  if(!muted) state.soloAudio = i;
+  applyAudioMode();
   if(!muted && !silent) toast("只听第 " + (i+1) + " 格的声音");
 }
 
-function muteAllSilent(){
-  state.items.forEach(function(it){ it.muted = true; });
-  cells.forEach(applyMute);
+var audioTimer = null;
+
+function stopAudioRotate(silent){
+  if(audioTimer){ clearInterval(audioTimer); audioTimer = null; }
+  var was = state.audioRotate;
+  state.audioRotate = false;
+  syncSoundUI();
+  if(!silent && was) toast("声音轮播已关");
+}
+
+function restartAudioTimer(){
+  if(audioTimer){ clearInterval(audioTimer); audioTimer = null; }
+  if(state.audioRotate){
+    audioTimer = setInterval(audioRotateNext, Math.max(5, state.rotateSec) * 1000);
+  }
+}
+
+function audioRotateNext(){
+  var list = activeCells();
+  if(!list.length){ stopAudioRotate(true); return; }
+  var pos = list.indexOf(state.soloAudio);
+  var nxt = (pos < 0) ? list[0] : list[(pos + 1) % list.length];
+  state.soloAudio = nxt;
+  applyAudioMode();
+}
+
+function toggleSoundMode(){
+  var sounding = (state.audioMode && state.audioMode !== "mute");
+  if(sounding){
+    stopAudioRotate(true);
+    state.audioMode = "mute";
+    applyAudioMode();
+    toast("全部静音");
+    return;
+  }
+  var list = activeCells();
+  if(!list.length){ toast("现在没有正在播的窗口"); return; }
+  state.multiSound = false;
+  if(state.rotate){
+    // 画面正在轮播：声音跟着放大那一格走
+    state.audioMode = "follow";
+    state.soloAudio = (solo >= 0) ? solo : list[0];
+    applyAudioMode();
+    restartRotateTimer();
+    toast("声音跟随画面，每 " + state.rotateSec + " 秒换一格");
+  }else{
+    // 画面不动：只轮声音
+    state.audioMode = "audioRotate";
+    state.audioRotate = true;
+    state.soloAudio = list[0];
+    applyAudioMode();
+    restartAudioTimer();
+    toast("声音轮播已开，画面不动，每 " + state.rotateSec + " 秒换一格");
+  }
+}
+
+function toggleMultiSound(){
+  state.multiSound = !state.multiSound;
+  if(state.multiSound){
+    stopAudioRotate(true);
+    if(state.audioMode === "rotate" || state.audioMode === "audioRotate"){
+      state.audioMode = "manual";   // 当前在放的那格继续，之后各格自己开关
+    }
+  }
+  syncSoundUI();
   save();
+  toast(state.multiSound ? "已允许多路声音，各格独立开关" : "已恢复独听，点谁听谁");
+}
+
+function muteAllSilent(){
+  stopAudioRotate(true);
+  state.audioMode = "mute";
+  applyAudioMode();
 }
 
 function muteAll(){
@@ -1086,10 +1215,7 @@ function muteAll(){
 }
 
 function toggleRotSound(){
-  var v = !state.rotateSound;
-  if(typeof pollSetSound === "function") pollSetSound(v);
-  else { state.rotateSound = v; save(); syncRotateUI(); }
-  toast(v ? "轮播声音已开" : "轮播声音已关");
+  toggleSoundMode();
 }
 
 // ---------- 同步 ----------
@@ -1155,7 +1281,7 @@ document.getElementById("rotateSec").addEventListener("change", function(e){
   else { state.rotateSec = v; save(); restartRotateTimer(); }
 });
 
-document.getElementById("btnRotSound").addEventListener("click", toggleRotSound);
+
 
 document.getElementById("btnName").addEventListener("click", toggleName);
 
@@ -1167,7 +1293,12 @@ document.getElementById("btnNote").addEventListener("click", function(){
   this.classList.toggle("on", !open);
 });
 
-document.getElementById("btnMuteAll").addEventListener("click", muteAll);
+document.getElementById("btnMuteAll").addEventListener("click", function(e){
+  e.stopPropagation();
+  toggleSoundMode();
+});
+
+document.getElementById("btnMultiSound").addEventListener("click", toggleMultiSound);
 document.getElementById("btnPauseAll").addEventListener("click", pauseAll);
 
 var panel = document.getElementById("panel");
@@ -1721,17 +1852,15 @@ function closePoll(){
 }
 
 function pollSetSound(v){
-  state.rotateSound = v;
   poll.sound = v;
-  save(); pollSave();
-  if(!v) muteAllSilent();
-  syncRotateUI();
+  if(v) state.audioMode = "rotate";
+  else state.audioMode = "mute";
+  if(v && solo >= 0) state.soloAudio = solo;
+  applyAudioMode();
+  pollSave();
   var pb = document.getElementById("pollSound");
   if(pb) pb.textContent = v ? "声音 开" : "声音 关";
   pollApplySound();
-  if(v && solo >= 0 && !document.getElementById("pollView").classList.contains("on")){
-    setMute(solo, false, true);
-  }
 }
 
 function pollSetRotSec(v){
@@ -1740,10 +1869,13 @@ function pollSetRotSec(v){
   poll.rotSec = v;
   var a = document.getElementById("rotateSec");
   var b = document.getElementById("pollRotSec");
+  var c = document.getElementById("sndSec");
   if(a) a.value = String(v);
   if(b) b.value = String(v);
+  if(c && document.activeElement !== c) c.value = String(v);
   save(); pollSave();
   restartRotateTimer();
+  restartAudioTimer();
   pollResetTimer();
 }
 
@@ -1786,6 +1918,9 @@ renderPollList();
 
 // ---------- 启动 ----------
 build();
+applyAudioMode();
+if(state.audioRotate) restartAudioTimer();
+syncSoundUI();
 if(location.hash === "#poll"){ setTimeout(openPoll, 400); }
 for(var i=0;i<state.count;i++){
   if(state.items[i].rid) play(i);
