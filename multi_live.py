@@ -2157,6 +2157,20 @@ def _cfg_get(name):
         return ""
 
 
+def _reg_drop_if_empty():
+    """键里没值了就把整个键删掉，不留空壳"""
+    if winreg is None:
+        return
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _REG_KEY, 0,
+                            winreg.KEY_ALL_ACCESS) as k:
+            subs, vals = winreg.QueryInfoKey(k)[:2]
+        if subs == 0 and vals == 0:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _REG_KEY)
+    except Exception:
+        pass
+
+
 def _cfg_set(name, value):
     if winreg is None:
         return False
@@ -2181,9 +2195,11 @@ def _cfg_set(name, value):
                     pass
             finally:
                 winreg.CloseKey(k)
+            _reg_drop_if_empty()
         return True
     except Exception:
         return False
+
 
 
 def _find_browser():
@@ -2245,6 +2261,7 @@ def _already_running():
 
 
 def main():
+    _reg_drop_if_empty()
     running = _already_running()
     if running:
         url = "http://127.0.0.1:%d/" % running
