@@ -229,15 +229,15 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span>批量</span>
     <button id="applyQn">画质用于全部</button><button id="reloadAll">全部刷新</button>
   </div>
+  <div class="row"><span>主播名</span>
+    <button id="btnName">隐藏主播名</button>
+  </div>
   <div class="row"><span>轮播</span>
     <button id="btnRotate">开启轮播</button>
     <input id="rotateSec" type="number" min="5" max="600" step="5" value="30" title="轮播秒数，5-600">
   </div>
   <div class="row"><span>轮播声音</span>
     <button id="btnRotSound">轮播声音 关</button>
-  </div>
-  <div class="row"><span>主播名</span>
-    <button id="btnName">隐藏主播名</button>
   </div>
   <div class="row"><span>轮询台</span>
     <button id="btnPollOpen">打开轮询台</button>
@@ -255,8 +255,8 @@ HTML = r"""<!DOCTYPE html>
     <button id="btnQuit">退出程序</button>
   </div>
   <div class="note" id="panelNote" style="display:none">
-    支持斗鱼 / 虎牙 / B站 / 抖音。每格左上角选平台，粘直播间链接也能认。虎牙只有原画档。<br><br>
-    默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>
+    支持斗鱼 / 虎牙 / B站 / 抖音。每格左上角选平台，粘直播间链接也能认。虎牙只有原画一档，没得选。<br><br>
+    画质默认取各平台最低一档（斗鱼是高清 900k，其余平台是流畅），不会一开机就拉原画。默认静音，点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>
     最多 16 格。轮播在放大的画面里按顺序切有画面的格子，报错的跳过；秒数 5-600，← → 手动切。<br><br>
     每格左上角的黑底小字是主播名，可在上面开关。浏览器路径存注册表，程序目录不会多出文件。
   </div>
@@ -333,6 +333,145 @@ var QNS = ["流畅","高清","超清","蓝光","原画"];
 var KEY = "multi-live-v1";
 var GAP = 2;
 
+var _md5 = (function(){
+  var SH = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+            5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+            4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+            6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  var K = [], i;
+  for(i=0;i<64;i++) K[i] = Math.floor(Math.abs(Math.sin(i+1)) * 4294967296) | 0;
+  function add(a,b){ return (a + b) | 0; }
+  function rol(x,c){ return (x << c) | (x >>> (32-c)); }
+  function utf8(str){
+    var out = [], i, c;
+    for(i=0;i<str.length;i++){
+      c = str.charCodeAt(i);
+      if(c < 0x80) out.push(c);
+      else if(c < 0x800){ out.push(0xC0|(c>>6), 0x80|(c&63)); }
+      else if(c < 0xD800 || c >= 0xE000){ out.push(0xE0|(c>>12), 0x80|((c>>6)&63), 0x80|(c&63)); }
+      else { i++; c = 0x10000 + (((c&0x3FF)<<10) | (str.charCodeAt(i)&0x3FF));
+             out.push(0xF0|(c>>18), 0x80|((c>>12)&63), 0x80|((c>>6)&63), 0x80|(c&63)); }
+    }
+    return out;
+  }
+  function hx(n){
+    var r = "";
+    for(var j=0;j<4;j++) r += ((n >> (j*8+4)) & 15).toString(16) + ((n >> (j*8)) & 15).toString(16);
+    return r;
+  }
+  return function(str){
+    var bytes = utf8(str), len = bytes.length, w = [], i;
+    for(i=0;i<len;i++) w[i>>2] = (w[i>>2] || 0) | (bytes[i] << ((i%4)*8));
+    w[len>>2] = (w[len>>2] || 0) | (0x80 << ((len%4)*8));
+    var bitLen = len * 8;
+    var n = ((len + 8) >> 6) + 1;
+    w[n*16 - 2] = bitLen | 0;
+    w[n*16 - 1] = Math.floor(bitLen / 4294967296);
+    var a0=0x67452301, b0=0xefcdab89, c0=0x98badcfe, d0=0x10325476;
+    for(var blk=0; blk<n*16; blk+=16){
+      var A=a0,B=b0,C=c0,D=d0;
+      for(i=0;i<64;i++){
+        var F, g;
+        if(i<16){ F=(B&C)|(~B&D); g=i; }
+        else if(i<32){ F=(D&B)|(~D&C); g=(5*i+1)%16; }
+        else if(i<48){ F=B^C^D; g=(3*i+5)%16; }
+        else { F=C^(B|~D); g=(7*i)%16; }
+        var t = D;
+        D = C; C = B;
+        B = add(B, rol(add(add(A, F), add(K[i], w[blk+g] || 0)), SH[i]));
+        A = t;
+      }
+      a0 = add(a0,A); b0 = add(b0,B); c0 = add(c0,C); d0 = add(d0,D);
+    }
+    return hx(a0)+hx(b0)+hx(c0)+hx(d0);
+  };
+})();
+
+window.CryptoJS = window.CryptoJS || {
+  MD5: function(str){ return { toString: function(){ return _md5(str); } }; }
+};
+
+var DY_DID = "10000000000000000000000000001501";
+var dyScriptCache = {};
+var dyRateCache = {};
+
+function dySignFn(rid){
+  var hit = dyScriptCache[rid];
+  if(hit && Date.now() - hit.t < 1200000) return Promise.resolve(hit.f);
+  return fetch("/api/douyu/enc?rid=" + rid)
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(!d || !d.code) throw new Error((d && d.error) || "拿不到签名脚本");
+      var m = d.code.match(/function\s+(ub\d+)\s*\(/);
+      if(!m) throw new Error("签名脚本格式变了");
+      var fn = new Function(d.code + "\nreturn " + m[1] + ";")();
+      dyScriptCache[rid] = {f: fn, t: Date.now()};
+      return fn;
+    });
+}
+
+function dyLowestRate(rates){
+  if(!rates || !rates.length) return null;
+  var best = null;
+  for(var i=0;i<rates.length;i++){
+    var r = rates[i];
+    if(!r || r.rate === undefined || r.rate === null) continue;
+    if(best === null || (+r.bit || 0) < (+best.bit || 0)) best = r;
+  }
+  return best === null ? null : best.rate;
+}
+
+function dyPickRate(qn, rates){
+  var key = {"原画":"原画", "蓝光":"蓝光", "超清":"超清", "高清":"高清"}[qn] || "";
+  if(key && rates && rates.length){
+    for(var i=0;i<rates.length;i++){
+      if(String(rates[i].name || "").indexOf(key) >= 0) return rates[i].rate;
+    }
+  }
+  // 流畅 / 不认识的档位 / 还没有档位表：一律先要最低档（高清 900k），绝不要原画
+  var low = dyLowestRate(rates);
+  return low === null ? 2 : low;
+}
+
+function douyuStream(item){
+  var rid = item.rid;
+  return dySignFn(rid).then(function(fn){
+    var sig = fn(rid, DY_DID, Math.floor(Date.now()/1000));
+    if(!sig || String(sig).indexOf("sign=") < 0) throw new Error("签名生成失败");
+    function ask(rate){
+      return fetch("/api/douyu/play?rid=" + rid, {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: sig + "&rate=" + rate
+      }).then(function(r){ return r.json(); });
+    }
+    var wantLow = !item.qn || item.qn === "流畅" || item.qn === "高清";
+    var rate = dyPickRate(item.qn, dyRateCache[rid]);
+    return ask(rate).then(function(d){
+      if(!d || d.error !== 0) throw new Error((d && d.msg) || "斗鱼取流失败");
+      var dd = d.data || {};
+      if(!dd.rtmp_url || !dd.rtmp_live) throw new Error("斗鱼没给播放地址");
+      var rates = dd.multirates || [];
+      dyRateCache[rid] = rates;
+      var low = dyLowestRate(rates);
+      if(wantLow && low !== null && dd.rate !== low){
+        return ask(low).then(function(d2){
+          var dd2 = (d2 && d2.data) || {};
+          if(d2 && d2.error === 0 && dd2.rtmp_url && dd2.rtmp_live){
+            dyRateCache[rid] = dd2.multirates || rates;
+            return {stream: dd2.rtmp_url + "/" + dd2.rtmp_live, type: "flv"};
+          }
+          return {stream: dd.rtmp_url + "/" + dd.rtmp_live, type: "flv"};
+        });
+      }
+      return {stream: dd.rtmp_url + "/" + dd.rtmp_live, type: "flv"};
+    });
+  }).catch(function(e){
+    if(window.console) console.warn("斗鱼官方接口失败，回退上游：" + (e && e.message));
+    return upstreamStream(item);
+  });
+}
+
 var PLATFORMS = {
   douyu:    {name:"斗鱼",  qn:true,  ph:"房间号"},
   huya:     {name:"虎牙",  qn:false, ph:"房间号"},
@@ -356,6 +495,7 @@ try{
         state.items[i].platform = PLATFORMS[it.platform] ? it.platform : "douyu";
         state.items[i].rid = it.rid || "";
         state.items[i].qn = it.qn || state.qn;
+        state.items[i].qnPlat = it.qnPlat || "";
         state.items[i].muted = it.muted !== false;
         state.items[i].name = it.name || "";
       }
@@ -363,13 +503,21 @@ try{
   }
 }catch(e){}
 
+// v2：之前斗鱼默认被设成了原画，这里统一拉回最低档，避免一开机就满载
+if(!s || s.ver !== 2){
+  state.qn = "流畅";
+  state.items.forEach(function(it){ it.qn = "流畅"; });
+  save();
+}
+
 function save(){
   try{
     localStorage.setItem(KEY, JSON.stringify({
+      ver:2,
       count:state.count, qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
       showName:state.showName,
       items:state.items.map(function(c){
-        return {platform:c.platform, rid:c.rid, qn:c.qn, muted:c.muted, name:c.name || ""};
+        return {platform:c.platform, rid:c.rid, qn:c.qn, qnPlat:c.qnPlat || "", muted:c.muted, name:c.name || ""};
       })
     }));
   }catch(e){}
@@ -418,6 +566,7 @@ function colsFor(n){
 }
 
 function qnOptions(platform){
+  if(platform === "douyu") return ["高清", "超清", "蓝光", "原画"];
   if(PLATFORMS[platform] && !PLATFORMS[platform].qn) return ["原画"];
   return QNS;
 }
@@ -479,12 +628,15 @@ function build(){
 
 function fillQn(c, platform, keep){
   var opts = qnOptions(platform);
+  var it = state.items[c.i];
   c.qnSel.innerHTML = opts.map(function(q){ return '<option>'+q+'</option>'; }).join("");
   c.qnSel.disabled = opts.length <= 1;
-  var want = keep || state.items[c.i].qn;
+  // 只有同平台才沿用上次的档位；换平台一律回到该平台最低档
+  var want = keep || (it.qnPlat === platform ? it.qn : "");
   if(opts.indexOf(want) < 0) want = opts[0];
   c.qnSel.value = want;
-  state.items[c.i].qn = want;
+  it.qn = want;
+  it.qnPlat = platform;
 }
 
 function bind(c){
@@ -773,6 +925,11 @@ function teardown(c){
 }
 
 function fetchStream(item){
+  if(item.platform === "douyu") return douyuStream(item);
+  return upstreamStream(item);
+}
+
+function upstreamStream(item){
   var ctrl = new AbortController();
   var timer = setTimeout(function(){ ctrl.abort(); }, 25000);
   var url = "/api/stream?platform="+encodeURIComponent(item.platform)+
@@ -941,7 +1098,7 @@ function syncCell(c){
   c.ctlIn.value = it.rid;
   c.emptyIn.value = it.rid;
   c.pfSel.value = it.platform;
-  fillQn(c, it.platform, it.qn);
+  fillQn(c, it.platform, it.qnPlat === it.platform ? it.qn : null);
   applyMute(c);
 }
 
@@ -1649,6 +1806,33 @@ def _hls_ok(url):
         return False
 
 
+DOUYU_DID = "10000000000000000000000000001501"
+
+
+def _douyu_enc(rid):
+    """拿斗鱼下发的签名脚本"""
+    url = "https://www.douyu.com/swf_api/homeH5Enc?rids=" + rid
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA, "Referer": "https://www.douyu.com/" + rid,
+    })
+    with OPENER.open(req, timeout=12) as r:
+        return r.read()
+
+
+def _douyu_play(rid, body):
+    """转发 getH5Play，body 是前端算好的签名参数"""
+    url = "https://www.douyu.com/lapi/live/getH5Play/" + rid
+    req = urllib.request.Request(url, data=body.encode("utf-8"), headers={
+        "User-Agent": UA,
+        "Referer": "https://www.douyu.com/" + rid,
+        "Origin": "https://www.douyu.com",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Cookie": "dy_did=" + DOUYU_DID,
+    })
+    with OPENER.open(req, timeout=15) as r:
+        return r.read()
+
+
 def fetch_via_upstream(platform, rid, qn):
     """斗鱼 / 虎牙 / B站：借用 DouyuEx 联播的公开接口取流"""
     if platform == "huya":
@@ -2071,6 +2255,23 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/ping":
             self._send(200, "ok")
             return
+        if u.path == "/api/douyu/enc":
+            q = parse_qs(u.query)
+            rid = (q.get("rid") or [""])[0].strip()
+            if not rid.isdigit():
+                self._json({"error": "房间号不对"}, 400)
+                return
+            try:
+                raw = _douyu_enc(rid).decode("utf-8", "ignore")
+                d = json.loads(raw)
+                code = ((d.get("data") or {}).get("room" + rid)) or ""
+                if not code:
+                    self._json({"error": "没拿到签名脚本"}, 400)
+                    return
+                self._json({"code": code})
+            except Exception as e:
+                self._json({"error": "取签名脚本失败：" + str(e)[:80]}, 400)
+            return
         if u.path == "/api/name":
             q = parse_qs(u.query)
             platform = (q.get("platform") or [""])[0].strip().lower()
@@ -2131,6 +2332,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"results": _probe_items(data.get("items"))})
             except Exception as e:
                 self._json({"error": "检查失败：" + str(e)}, 400)
+            return
+        if u.path == "/api/douyu/play":
+            q = parse_qs(u.query)
+            rid = (q.get("rid") or [""])[0].strip()
+            if not rid.isdigit():
+                self._json({"error": "房间号不对"}, 400)
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(n).decode("utf-8") if n else ""
+                if "sign=" not in body:
+                    self._json({"error": "签名参数缺失"}, 400)
+                    return
+                raw = _douyu_play(rid, body).decode("utf-8", "ignore")
+                self._send(200, raw, "application/json; charset=utf-8")
+            except Exception as e:
+                self._json({"error": "斗鱼接口失败：" + str(e)[:80]}, 400)
             return
         if u.path != "/api/browser":
             self._send(404, "not found")
