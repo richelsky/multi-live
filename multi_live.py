@@ -107,6 +107,8 @@ HTML = r"""<!DOCTYPE html>
     border-radius:5px;font-family:inherit;font-size:12px;outline:none}
   #panel input.path{flex:1;min-width:0;padding:5px 6px;color:#1f2430;background:#f4f6fa;
     border:1px solid #dde3ec;border-radius:5px;font-size:11px;outline:none;font-family:inherit}
+  #panel input[type="number"]{width:66px;padding:5px 4px;color:#1f2430;background:#f4f6fa;
+    border:1px solid #dde3ec;border-radius:5px;font-size:12px;outline:none;font-family:inherit;text-align:center}
   #panel .note{color:#8b93a3;line-height:1.7;font-size:11px;margin-top:9px;
     border-top:1px solid #e6eaf1;padding-top:9px}
   #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(6px);
@@ -146,10 +148,10 @@ HTML = r"""<!DOCTYPE html>
   </div>
   <div class="row"><span>轮播</span>
     <button id="btnRotate">开启轮播</button>
-    <select id="rotateSec">
-      <option value="10">10 秒</option><option value="20">20 秒</option>
-      <option value="30">30 秒</option><option value="60">60 秒</option>
-    </select>
+    <input id="rotateSec" type="number" min="5" max="600" step="5" value="30" title="轮播秒数，5-600">
+  </div>
+  <div class="row"><span>轮播声音</span>
+    <button id="btnRotSound">轮播声音 关</button>
   </div>
   <div class="row"><span>浏览器</span>
     <input id="browserPath" class="path" placeholder="chrome.exe 完整路径" autocomplete="off" spellcheck="false">
@@ -160,7 +162,7 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span></span>
     <button id="btnQuit">退出程序</button>
   </div>
-  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
+  <div class="note">支持斗鱼、虎牙、B站、抖音。每格左上角选平台，粘直播间链接也能自动认。虎牙目前只有原画档，改不了清晰度。<br><br>默认最低画质、默认静音。点某一格的喇叭只听那一路。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。最多 16 格；轮播打开后，在放大的画面里按顺序切有画面的格子，没画面或报错的会跳过。秒数直接填，5-600。← → 手动切上一个/下一个。<br><br>浏览器路径写这里就行，保存后下次启动生效。路径不对不会保存；就算文件后来被挪走了，程序也会跳过它用默认浏览器，不会打不开。</div>
 </div>
 
 <div id="toast"></div>
@@ -198,7 +200,7 @@ var PLATFORMS = {
   douyin:   {name:"抖音",  qn:true,  ph:"房间号"}
 };
 
-var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30 };
+var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false };
 for(var i=0;i<16;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
 
 try{
@@ -207,6 +209,7 @@ try{
     if(s.count) state.count = Math.min(16, Math.max(1, s.count));
     if(s.qn) state.qn = s.qn;
     if(s.rotateSec) state.rotateSec = +s.rotateSec || 30;
+    if(s.rotateSound) state.rotateSound = true;
     if(s.items) s.items.forEach(function(it,i){
       if(i<16 && it){
         state.items[i].platform = PLATFORMS[it.platform] ? it.platform : "douyu";
@@ -221,7 +224,7 @@ try{
 function save(){
   try{
     localStorage.setItem(KEY, JSON.stringify({
-      count:state.count, qn:state.qn, rotateSec:state.rotateSec,
+      count:state.count, qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
       items:state.items.map(function(c){
         return {platform:c.platform, rid:c.rid, qn:c.qn, muted:c.muted};
       })
@@ -477,6 +480,8 @@ function syncRotateUI(){
   if(b) b.textContent = state.rotate ? "关闭轮播" : "开启轮播";
   var sel = document.getElementById("rotateSec");
   if(sel) sel.value = String(state.rotateSec);
+  var snd = document.getElementById("btnRotSound");
+  if(snd) snd.textContent = state.rotateSound ? "轮播声音 开" : "轮播声音 关";
 }
 
 function stopRotate(silent){
@@ -487,16 +492,34 @@ function stopRotate(silent){
   if(!silent && was) toast("轮播已关");
 }
 
-function nextRotate(){
+function restartRotateTimer(){
+  if(rotateTimer){ clearInterval(rotateTimer); rotateTimer = null; }
+  if(state.rotate) rotateTimer = setInterval(nextRotate, Math.max(5, state.rotateSec) * 1000);
+}
+
+function applyRotateSound(i){
+  if(state.rotateSound && i >= 0) setMute(i, false, true);
+}
+
+function rotateStep(dir, silent){
   var list = activeCells();
-  if(list.length < 2){
-    if(list.length === 1 && solo !== list[0]) setSolo(list[0]);
+  if(!list.length){ if(!silent) toast("现在没有正在播的窗口"); return; }
+  if(list.length === 1){
+    if(solo !== list[0]) setSolo(list[0]);
+    if(!silent) toast("只有一路在播");
     return;
   }
   var pos = list.indexOf(solo);
-  var nxt = list[(pos + 1) % list.length];
+  var nxt;
+  if(pos < 0) nxt = dir > 0 ? list[0] : list[list.length - 1];
+  else nxt = list[(pos + dir + list.length) % list.length];
   setSolo(nxt);
+  applyRotateSound(nxt);
+  if(state.rotate) restartRotateTimer();
+  if(!silent) toast("第 " + (nxt + 1) + " 格");
 }
+
+function nextRotate(){ rotateStep(1, true); }
 
 function startRotate(){
   var list = activeCells();
@@ -504,7 +527,9 @@ function startRotate(){
   state.rotate = true;
   if(rotateTimer){ clearInterval(rotateTimer); rotateTimer = null; }
   if(solo < 0 || list.indexOf(solo) < 0) setSolo(list[0]);
-  rotateTimer = setInterval(nextRotate, Math.max(5, state.rotateSec) * 1000);
+  if(state.rotateSound) applyRotateSound(solo);
+  else muteAllSilent();
+  restartRotateTimer();
   syncRotateUI();
   return true;
 }
@@ -688,18 +713,35 @@ function applyMute(c){
   c.muteBtn.classList.toggle("live", !state.items[c.i].muted);
 }
 
-function setMute(i, muted){
+function setMute(i, muted, silent){
   state.items.forEach(function(it, j){ it.muted = (j===i) ? muted : true; });
   cells.forEach(applyMute);
   save();
-  if(!muted) toast("只听第 " + (i+1) + " 格的声音");
+  if(!muted && !silent) toast("只听第 " + (i+1) + " 格的声音");
 }
 
-function muteAll(){
+function muteAllSilent(){
   state.items.forEach(function(it){ it.muted = true; });
   cells.forEach(applyMute);
   save();
+}
+
+function muteAll(){
+  muteAllSilent();
   toast("全部静音");
+}
+
+function toggleRotSound(){
+  state.rotateSound = !state.rotateSound;
+  save();
+  syncRotateUI();
+  if(state.rotateSound){
+    if(solo >= 0) setMute(solo, false, true);
+    toast("轮播声音已开");
+  }else{
+    muteAllSilent();
+    toast("轮播声音已关");
+  }
 }
 
 // ---------- 同步 ----------
@@ -756,10 +798,16 @@ document.getElementById("reloadAll").addEventListener("click", function(){
 document.getElementById("btnRotate").addEventListener("click", toggleRotate);
 
 document.getElementById("rotateSec").addEventListener("change", function(e){
-  state.rotateSec = +e.target.value || 30;
+  var v = parseInt(e.target.value, 10);
+  if(!v || v < 5) v = 5;
+  if(v > 600) v = 600;
+  state.rotateSec = v;
+  e.target.value = v;
   save();
-  if(state.rotate) startRotate();
+  restartRotateTimer();
 });
+
+document.getElementById("btnRotSound").addEventListener("click", toggleRotSound);
 
 document.getElementById("btnMuteAll").addEventListener("click", muteAll);
 document.getElementById("btnPauseAll").addEventListener("click", pauseAll);
@@ -834,6 +882,8 @@ document.addEventListener("keydown", function(e){
     return;
   }
   if(e.key === "Escape" && solo>=0){ setSolo(-1); return; }
+  if(e.key === "ArrowLeft"){ e.preventDefault(); rotateStep(-1, false); return; }
+  if(e.key === "ArrowRight"){ e.preventDefault(); rotateStep(1, false); return; }
   if(e.key === "f" || e.key === "F"){ toggleFull(); return; }
   if(e.key === "m" || e.key === "M"){ muteAll(); return; }
   if(e.key >= "1" && e.key <= "9"){
