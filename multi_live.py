@@ -38,7 +38,7 @@ HTML = r"""<!DOCTYPE html>
     color:#1f2430;-webkit-user-select:none;user-select:none}
   #stage{position:fixed;inset:0}
 
-  .cell{position:absolute;overflow:hidden;background:#e2e7ef;border-radius:4px}
+  .cell{position:absolute;overflow:hidden;background:#000;border-radius:4px}
   .cell video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
   .cell.sel{outline:2px solid #ff7a2f66;outline-offset:-2px}
 
@@ -64,9 +64,10 @@ HTML = r"""<!DOCTYPE html>
   .cell:hover .who{opacity:0}
 
   .msg{position:absolute;left:0;right:0;bottom:36px;text-align:center;font-size:12px;
-    color:#5f6877;pointer-events:none;z-index:2;padding:0 10px;line-height:1.5;
-    text-shadow:0 1px 3px #ffffffee}
-  .msg.err{color:#d94f2b}
+    color:#aab2bf;pointer-events:none;z-index:2;padding:0 10px;line-height:1.5;
+    text-shadow:0 1px 3px #000000d9}
+  .msg.err{color:#ff7a52;text-shadow:none;opacity:0;transition:opacity .15s}
+  .cell:hover .msg.err{opacity:1}
   .msg:empty{display:none}
 
   .bigplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -213,6 +214,16 @@ HTML = r"""<!DOCTYPE html>
   .pitem .del:hover{color:#d95c3a}
   .pitem .open{border:0;background:none;color:#b6bdc9;font-size:12px;cursor:pointer;padding:0 2px}
   .pitem .open:hover{color:#d9541f}
+  .pitem .grab{color:#b6bdc9;font-size:12px;cursor:grab;user-select:none;flex:none;padding:0 1px}
+  .pitem .grab:hover{color:#d9541f}
+  .pitem.dragging{opacity:.45}
+  .dragGhost{position:fixed;z-index:9999;pointer-events:none;background:#ff7a2f;color:#fff;
+    font-size:12px;padding:4px 9px;border-radius:6px;box-shadow:0 2px 10px #0004;white-space:nowrap;
+    max-width:220px;overflow:hidden;text-overflow:ellipsis}
+  .cell [data-a="drag"]{cursor:grab}
+  .cell.dragging{opacity:.45}
+  .cell.dropHl{outline:2px dashed #ff7a2f;outline-offset:-2px;z-index:5}
+  .pitem.dropHl{outline:2px dashed #ff7a2f;outline-offset:-2px}
   .pollAdd{display:flex;gap:4px;margin-top:9px}
   .pollAdd select{width:66px;padding:4px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;font-family:inherit}
   .pollAdd input{flex:1;min-width:0;padding:4px 6px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;outline:none;font-family:inherit}
@@ -630,6 +641,11 @@ function parseInput(v, fallback){
   return {platform:fallback||"douyu", rid:any?any[1]:""};
 }
 
+// 窗口号 = 位置号：1,2,3…按格子位置排，拖动交换只换画面、编号永不变
+function cellNo(i){
+  return i + 1;
+}
+
 function qnOptions(platform){
   if(platform === "douyu") return ["高清", "超清", "蓝光", "原画"];
   if(PLATFORMS[platform] && !PLATFORMS[platform].qn) return ["原画"];
@@ -653,6 +669,7 @@ function build(){
       '<div class="bigplay">▶</div>' +
       '<div class="ctl">' +
         '<span class="idx"></span>' +
+        '<button data-a="drag" title="按住拖到另一格，交换位置">⠿</button>' +
         '<select class="pf" title="平台">' +
           Object.keys(PLATFORMS).map(function(k){
             return '<option value="'+k+'">'+PLATFORMS[k].name+'</option>';
@@ -682,8 +699,9 @@ function build(){
       playBtn:el.querySelector('[data-a="play"]'),
       player:null, kind:"", token:0, retry:null
     };
-    el.querySelector(".idx").textContent = i+1;
-    el.querySelector(".num").textContent = (i+1<10?"0":"")+(i+1);
+    el.querySelector(".idx").textContent = cellNo(i);
+    var no = cellNo(i);
+    el.querySelector(".num").textContent = (no < 10 ? "0" : "") + no;
     cells.push(c);
     bind(c);
   }
@@ -705,15 +723,15 @@ function fillQn(c, platform, keep){
 }
 
 function bind(c){
-  var i = c.i;
-
+  // 注意：所有事件回调一律用 c.i，不能用闭包固定值——格子支持拖动交换，
+  // 交换后 c.i 会变，闭包必须跟着对象走
   c.el.querySelector(".empty").addEventListener("click", function(e){
     if(e.target !== c.emptyIn) c.emptyIn.focus();
   });
 
   [c.emptyIn, c.ctlIn].forEach(function(inp){
     inp.addEventListener("keydown", function(e){
-      if(e.key === "Enter"){ submit(i, inp.value); inp.blur(); }
+      if(e.key === "Enter"){ submit(c.i, inp.value); inp.blur(); }
       e.stopPropagation();
     });
     inp.addEventListener("click", function(e){ e.stopPropagation(); });
@@ -721,36 +739,36 @@ function bind(c){
 
   c.pfSel.addEventListener("change", function(){
     // 换平台：同格里旧主播名、录播标记作废
-    if(state.items[i].platform !== c.pfSel.value){
-      state.items[i].name = "";
-      state.items[i].nk = "";
-      state.items[i].state = "";
+    if(state.items[c.i].platform !== c.pfSel.value){
+      state.items[c.i].name = "";
+      state.items[c.i].nk = "";
+      state.items[c.i].state = "";
     }
-    state.items[i].platform = c.pfSel.value;
+    state.items[c.i].platform = c.pfSel.value;
     fillQn(c, c.pfSel.value, null);
     save();
-    if(state.items[i].rid) play(i);
+    if(state.items[c.i].rid) play(c.i);
   });
   c.pfSel.addEventListener("click", function(e){ e.stopPropagation(); });
 
   c.qnSel.addEventListener("change", function(){
-    state.items[i].qn = c.qnSel.value;
+    state.items[c.i].qn = c.qnSel.value;
     save();
-    if(state.items[i].rid) play(i);
+    if(state.items[c.i].rid) play(c.i);
   });
   c.qnSel.addEventListener("click", function(e){ e.stopPropagation(); });
 
   c.muteBtn.addEventListener("click", function(e){
-    e.stopPropagation(); setMute(i, !state.items[i].muted);
+    e.stopPropagation(); setMute(c.i, !state.items[c.i].muted);
   });
 
   c.playBtn.addEventListener("click", function(e){
-    e.stopPropagation(); togglePlay(i);
+    e.stopPropagation(); togglePlay(c.i);
   });
 
   c.el.querySelector('[data-a="open"]').addEventListener("click", function(e){
     e.stopPropagation();
-    var it = state.items[i];
+    var it = state.items[c.i];
     if(!it.rid){ toast("这一格还没填房间号"); return; }
     var base = {douyu:"https://www.douyu.com/", huya:"https://www.huya.com/",
                 bilibili:"https://live.bilibili.com/", douyin:"https://live.douyin.com/"};
@@ -759,26 +777,104 @@ function bind(c){
   });
 
   c.el.querySelector('[data-a="re"]').addEventListener("click", function(e){
-    e.stopPropagation(); play(i);
+    e.stopPropagation(); play(c.i);
   });
 
   c.el.querySelector('[data-a="solo"]').addEventListener("click", function(e){
-    e.stopPropagation(); setSolo(solo===i?-1:i);
+    e.stopPropagation(); setSolo(solo===c.i?-1:c.i);
   });
 
   c.el.querySelector('[data-a="close"]').addEventListener("click", function(e){
-    e.stopPropagation(); closeCell(i);
+    e.stopPropagation(); closeCell(c.i);
   });
 
-  c.el.addEventListener("dblclick", function(){ setSolo(solo===i?-1:i); });
+  c.el.addEventListener("dblclick", function(){ setSolo(solo===c.i?-1:c.i); });
   c.el.addEventListener("click", function(){
-    selected = i;
-    cells.forEach(function(x){ x.el.classList.toggle("sel", x.i===i); });
+    selected = c.i;
+    cells.forEach(function(x){ x.el.classList.toggle("sel", x.i===c.i); });
   });
 
   c.video.addEventListener("play", function(){ c.el.classList.remove("paused"); c.playBtn.textContent="⏸"; });
   c.video.addEventListener("pause", function(){ c.el.classList.add("paused"); c.playBtn.textContent="▶"; });
-  c.video.addEventListener("error", function(){ scheduleRetry(i); });
+  c.video.addEventListener("error", function(){ scheduleRetry(c.i); });
+
+  // 拖动把手：按住拖到另一格，两格整体对调（播放器不重连）
+  var dh = c.el.querySelector('[data-a="drag"]');
+  dh.addEventListener("mousedown", function(e){
+    e.stopPropagation(); e.preventDefault();
+    startCellDrag(c.i, e);
+  });
+  dh.addEventListener("click", function(e){ e.stopPropagation(); });
+}
+
+// ---------- 拖动排序 ----------
+// 两格整体对调：数据(items)、DOM(el)、播放器对象一起换家，不重新取流
+function swapCells(a, b){
+  if(a === b || !cells[a] || !cells[b]) return;
+  var t = state.items[a]; state.items[a] = state.items[b]; state.items[b] = t;
+  var ca = cells[a]; cells[a] = cells[b]; cells[b] = ca;
+  cells[a].i = a; cells[b].i = b;
+  if(selected === a) selected = b; else if(selected === b) selected = a;
+  if(solo === a) solo = b; else if(solo === b) solo = a;
+  if(state.soloAudio === a) state.soloAudio = b;
+  else if(state.soloAudio === b) state.soloAudio = a;
+  layout(); save();
+  syncCell(cells[a]); syncCell(cells[b]);
+}
+
+var cellDrag = null;
+
+function cellFromPoint(x, y){
+  for(var i=0;i<cells.length;i++){
+    var c = cells[i];
+    if(!c || c.i === cellDrag.from) continue;
+    var r = c.el.getBoundingClientRect();
+    if(x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return c.i;
+  }
+  return -1;
+}
+
+function cellDragMove(e){
+  cellDrag.ghost.style.left = (e.clientX + 14) + "px";
+  cellDrag.ghost.style.top = (e.clientY + 12) + "px";
+  var over = cellFromPoint(e.clientX, e.clientY);
+  if(over !== cellDrag.over){
+    if(cellDrag.over >= 0 && cells[cellDrag.over]) cells[cellDrag.over].el.classList.remove("dropHl");
+    cellDrag.over = over;
+    if(over >= 0) cells[over].el.classList.add("dropHl");
+  }
+}
+
+function startCellDrag(from, e){
+  if(solo >= 0){ toast("先按 Esc 退出放大再拖"); return; }
+  var ghost = document.createElement("div");
+  ghost.className = "dragGhost";
+  ghost.textContent = "窗口 " + cellNo(from);
+  document.body.appendChild(ghost);
+  cellDrag = {from: from, ghost: ghost, over: -1};
+  cells[from].el.classList.add("dragging");
+  cellDragMove(e);
+  document.addEventListener("mousemove", cellDragMove);
+  document.addEventListener("mouseup", cellDragUp);
+}
+
+function cellDragUp(){
+  if(!cellDrag) return;
+  var from = cellDrag.from, over = cellDrag.over;
+  if(over >= 0 && cells[over]) cells[over].el.classList.remove("dropHl");
+  if(cells[from]) cells[from].el.classList.remove("dragging");
+  cellDrag.ghost.remove();
+  document.removeEventListener("mousemove", cellDragMove);
+  document.removeEventListener("mouseup", cellDragUp);
+  cellDrag = null;
+  // 松手后的 click 吞掉一次，防止误选格子
+  document.addEventListener("click", function(e){
+    e.stopPropagation(); e.preventDefault();
+  }, {capture: true, once: true});
+  if(over >= 0 && over !== from){
+    swapCells(from, over);
+    toast("已跟窗口 " + cellNo(over) + " 交换");
+  }
 }
 
 function submit(i, raw){
@@ -895,7 +991,7 @@ function rotateStep(dir, silent){
   setSolo(nxt);
   applyRotateSound(nxt);
   if(state.rotate) restartRotateTimer();
-  if(!silent) toast("第 " + (nxt + 1) + " 格");
+  if(!silent) toast("窗口 " + cellNo(nxt));
 }
 
 function nextRotate(){ rotateStep(1, true); }
@@ -1257,13 +1353,13 @@ function setMute(i, muted, silent){
     cells.forEach(applyMute);
     syncSoundUI();
     save();
-    if(!silent) toast(muted ? ("第 " + (i+1) + " 格已静音") : ("第 " + (i+1) + " 格出声"));
+    if(!silent) toast(muted ? ("窗口 " + cellNo(i) + " 已静音") : ("窗口 " + cellNo(i) + " 出声"));
     return;
   }
   state.audioMode = muted ? "mute" : (state.rotate ? "follow" : "solo");
   if(!muted) state.soloAudio = i;
   applyAudioMode();
-  if(!muted && !silent) toast("只听第 " + (i+1) + " 格的声音");
+  if(!muted && !silent) toast("只听窗口 " + cellNo(i) + " 的声音");
 }
 
 var audioTimer = null;
@@ -1378,6 +1474,10 @@ function syncCell(c){
   c.pfSel.value = it.platform;
   fillQn(c, it.platform, it.qnPlat === it.platform ? it.qn : null);
   applyMute(c);
+  // 窗口号跟内容走，交换后这里负责把编号刷过来
+  var no = cellNo(c.i);
+  c.el.querySelector(".idx").textContent = no;
+  c.el.querySelector(".num").textContent = (no < 10 ? "0" : "") + no;
 }
 
 function syncAll(){
@@ -1672,6 +1772,13 @@ function renderPollList(){
     var row = document.createElement("div");
     var isReplay = !!(st && st.ok && st.state === "replay");
     row.className = "pitem" + (st && st.ok ? (isReplay ? " replay" : " ok") : (st ? " bad" : ""));
+    var grab = document.createElement("span"); grab.className = "grab"; grab.textContent = "⠿";
+    grab.title = "按住拖动排序";
+    grab.addEventListener("mousedown", function(e){
+      e.stopPropagation(); e.preventDefault();
+      pollStartDrag(idx, e);
+    });
+    grab.addEventListener("click", function(e){ e.stopPropagation(); });
     var dot = document.createElement("span"); dot.className = "dot";
     var nm = document.createElement("span"); nm.className = "nm";
     var nmMain = document.createElement("span"); nmMain.className = "nmMain";
@@ -1702,7 +1809,7 @@ function renderPollList(){
     var del = document.createElement("button"); del.className = "del"; del.textContent = "×";
     del.title = "删除";
     del.addEventListener("click", function(e){ e.stopPropagation(); pollRemove(idx); });
-    row.appendChild(dot); row.appendChild(nm); row.appendChild(state);
+    row.appendChild(grab); row.appendChild(dot); row.appendChild(nm); row.appendChild(state);
     if(openBtn) row.appendChild(openBtn);
     row.appendChild(del);
     row.addEventListener("click", function(){ pollJump(idx); });
@@ -1727,6 +1834,66 @@ function pollRemove(idx){
   if(poll.on){
     if(!poll.items.length) pollStop();
     else pollAdvance(0, true);
+  }
+}
+
+// 轮询列表拖动排序：拖行插入到目标位置
+var pollDrag = null;
+
+function pollRowFromPoint(x, y){
+  var rows = document.querySelectorAll("#pollList .pitem");
+  for(var i=0;i<rows.length;i++){
+    var r = rows[i].getBoundingClientRect();
+    if(y >= r.top && y <= r.bottom && x >= r.left && x <= r.right) return i;
+  }
+  return -1;
+}
+
+function pollDragMove(e){
+  pollDrag.ghost.style.left = (e.clientX + 14) + "px";
+  pollDrag.ghost.style.top = (e.clientY + 12) + "px";
+  var over = pollRowFromPoint(e.clientX, e.clientY);
+  if(over !== pollDrag.over){
+    var rows = document.querySelectorAll("#pollList .pitem");
+    if(pollDrag.over >= 0 && rows[pollDrag.over]) rows[pollDrag.over].classList.remove("dropHl");
+    pollDrag.over = over;
+    if(over >= 0) rows[over].classList.add("dropHl");
+  }
+}
+
+function pollStartDrag(from, e){
+  var ghost = document.createElement("div");
+  ghost.className = "dragGhost";
+  var nm = poll.items[from] ? pollName(poll.items[from]) : "";
+  ghost.textContent = nm || ("第 " + (from+1) + " 行");
+  document.body.appendChild(ghost);
+  pollDrag = {from: from, ghost: ghost, over: -1};
+  var rows = document.querySelectorAll("#pollList .pitem");
+  if(rows[from]) rows[from].classList.add("dragging");
+  pollDragMove(e);
+  document.addEventListener("mousemove", pollDragMove);
+  document.addEventListener("mouseup", pollDragUp);
+}
+
+function pollDragUp(){
+  if(!pollDrag) return;
+  var from = pollDrag.from, over = pollDrag.over;
+  var rows = document.querySelectorAll("#pollList .pitem");
+  if(over >= 0 && rows[over]) rows[over].classList.remove("dropHl");
+  if(rows[from]) rows[from].classList.remove("dragging");
+  pollDrag.ghost.remove();
+  document.removeEventListener("mousemove", pollDragMove);
+  document.removeEventListener("mouseup", pollDragUp);
+  pollDrag = null;
+  // 松手后的 click 会冒泡到行上误触播放，吞掉一次
+  document.addEventListener("click", function(e){
+    e.stopPropagation(); e.preventDefault();
+  }, {capture: true, once: true});
+  if(over >= 0 && over !== from){
+    var it = poll.items.splice(from, 1)[0];
+    poll.items.splice(over, 0, it);
+    pollSave(); renderPollList();
+    toast("已移到第 " + (over+1) + " 位");
   }
 }
 
