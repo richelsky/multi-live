@@ -240,11 +240,11 @@ HTML = r"""<!DOCTYPE html>
 
 <div id="panel">
   <h4>设置</h4>
-  <div class="row"><span>画面数量</span>
-    <button data-n="1">1</button><button data-n="2">2</button><button data-n="4">4</button>
-  </div>
-  <div class="row"><span></span>
-    <button data-n="6">6</button><button data-n="8">8</button><button data-n="9">9</button><button data-n="16">16</button>
+  <div class="row"><span>画面布局</span>
+    <input id="rowsIn" type="number" min="1" max="8" step="1" value="2" title="行数，正整数 1-8" style="width:52px">
+    <span style="min-width:0;flex:none;padding:0 2px">×</span>
+    <input id="colsIn" type="number" min="1" max="8" step="1" value="2" title="列数，正整数 1-8" style="width:52px">
+    <span style="min-width:0;flex:none;padding:0 2px">列</span>
   </div>
   <div class="row"><span>默认画质</span>
     <select id="defQn">
@@ -518,14 +518,33 @@ var PLATFORMS = {
   douyin:   {name:"抖音",  qn:true,  ph:"房间号"}
 };
 
-var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true,
+var state = { count:4, rows:2, cols:2, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true,
               audioMode:"mute", soloAudio:-1, multiSound:false, audioRotate:false, allowReplay:false };
-for(var i=0;i<16;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
+for(var i=0;i<64;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
+
+// 旧存档只有 count：按老版 colsFor 的布局习惯折算成 行×列
+function deriveRC(n){
+  if(n<=1) return {rows:1, cols:1};
+  if(n===2) return {rows:1, cols:2};
+  if(n===3) return {rows:1, cols:3};
+  if(n===4) return {rows:2, cols:2};
+  if(n===5||n===6) return {rows:2, cols:3};
+  if(n===7||n===8) return {rows:2, cols:4};
+  if(n===9) return {rows:3, cols:3};
+  return {rows:4, cols:4};
+}
 
 try{
   var s = JSON.parse(localStorage.getItem(KEY) || "null");
   if(s){
-    if(s.count) state.count = Math.min(16, Math.max(1, s.count));
+    if(s.rows || s.cols){
+      state.rows = Math.min(8, Math.max(1, +s.rows || 2));
+      state.cols = Math.min(8, Math.max(1, +s.cols || 2));
+    }else if(s.count){
+      var rc = deriveRC(Math.min(16, Math.max(1, s.count)));
+      state.rows = rc.rows; state.cols = rc.cols;
+    }
+    state.count = state.rows * state.cols;
     if(s.qn) state.qn = s.qn;
     if(s.rotateSec) state.rotateSec = +s.rotateSec || 30;
     if(s.rotateSound) state.rotateSound = true;
@@ -536,7 +555,7 @@ try{
     if(s.allowReplay) state.allowReplay = true;
     if(s.showName === false) state.showName = false;
     if(s.items) s.items.forEach(function(it,i){
-      if(i<16 && it){
+      if(i<64 && it){
         state.items[i].platform = PLATFORMS[it.platform] ? it.platform : "douyu";
         state.items[i].rid = it.rid || "";
         state.items[i].qn = it.qn || state.qn;
@@ -567,7 +586,8 @@ function save(){
   try{
     localStorage.setItem(KEY, JSON.stringify({
       ver:2,
-      count:state.count, qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
+      count:state.count, rows:state.rows, cols:state.cols,
+      qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
       showName:state.showName, audioMode:state.audioMode, soloAudio:state.soloAudio,
       multiSound:state.multiSound, audioRotate:state.audioRotate, allowReplay:state.allowReplay,
       items:state.items.map(function(c){
@@ -608,16 +628,6 @@ function parseInput(v, fallback){
   if(n) return {platform:fallback||"douyu", rid:n[1]};
   var any = t.match(/(\d{3,15})/);
   return {platform:fallback||"douyu", rid:any?any[1]:""};
-}
-
-function colsFor(n){
-  if(n<=1) return 1;
-  if(n===2) return 2;
-  if(n===3) return 3;
-  if(n===4) return 2;
-  if(n===5||n===6) return 3;
-  if(n===8 || n===16) return 4;
-  return 3;
 }
 
 function qnOptions(platform){
@@ -795,7 +805,7 @@ function submit(i, raw){
 // ---------- 布局 ----------
 function layout(){
   var vw = stage.clientWidth, vh = stage.clientHeight;
-  var n = state.count, cw, ch;
+  var cw, ch;
 
   if(solo >= 0){
     cw = Math.min(vw, vh*16/9); ch = cw*9/16;
@@ -809,7 +819,7 @@ function layout(){
     return;
   }
 
-  var cols = colsFor(n), rows = Math.ceil(n/cols);
+  var cols = state.cols, rows = state.rows;
   cw = Math.min((vw-(cols-1)*GAP)/cols, ((vh-(rows-1)*GAP)/rows)*16/9);
   ch = cw*9/16;
   var tw = cw*cols + GAP*(cols-1), th = ch*rows + GAP*(rows-1);
@@ -1372,25 +1382,49 @@ function syncCell(c){
 
 function syncAll(){
   cells.forEach(syncCell);
-  document.querySelectorAll("#panel [data-n]").forEach(function(b){
-    b.classList.toggle("on", +b.dataset.n === state.count);
-  });
+  var ri = document.getElementById("rowsIn"), ci = document.getElementById("colsIn");
+  if(ri) ri.value = state.rows;
+  if(ci) ci.value = state.cols;
   document.getElementById("defQn").value = state.qn;
   syncRotateUI();
   if(typeof syncNameUI === "function") syncNameUI();
 }
 
 // ---------- 全局 ----------
-document.querySelectorAll("#panel [data-n]").forEach(function(b){
-  b.addEventListener("click", function(){
-    var n = +b.dataset.n;
-    if(n === state.count) return;
-    if(state.rotate) stopRotate(true);
-    cells.forEach(teardown);
-    state.count = n;
-    if(solo >= n) solo = -1;
-    save(); build();
-    for(var i=0;i<n;i++) if(state.items[i].rid) play(i);
+// 行×列 布局：填正整数，1-8，回车或失焦生效
+function applyRowsCols(rows, cols){
+  var r = parseInt(rows, 10), c2 = parseInt(cols, 10);
+  var bad = false;
+  if(!(r >= 1)){ r = 1; bad = true; }
+  if(r > 8){ r = 8; bad = true; }
+  if(!(c2 >= 1)){ c2 = 1; bad = true; }
+  if(c2 > 8){ c2 = 8; bad = true; }
+  if(bad) toast("行列只填 1-8 的正整数，已自动修正");
+  if(r === state.rows && c2 === state.cols){
+    document.getElementById("rowsIn").value = r;
+    document.getElementById("colsIn").value = c2;
+    return;
+  }
+  if(state.rotate) stopRotate(true);
+  cells.forEach(teardown);
+  state.rows = r; state.cols = c2;
+  state.count = r * c2;
+  if(solo >= state.count) solo = -1;
+  save(); build();
+  for(var i=0;i<state.count;i++) if(state.items[i].rid) play(i);
+  toast("布局 " + r + " 行 × " + c2 + " 列");
+}
+
+document.getElementById("rowsIn").addEventListener("change", function(e){
+  applyRowsCols(e.target.value, document.getElementById("colsIn").value);
+});
+document.getElementById("colsIn").addEventListener("change", function(e){
+  applyRowsCols(document.getElementById("rowsIn").value, e.target.value);
+});
+["rowsIn","colsIn"].forEach(function(id){
+  document.getElementById(id).addEventListener("keydown", function(e){
+    if(e.key === "Enter"){ e.preventDefault(); e.target.blur(); }
+    e.stopPropagation();
   });
 });
 
@@ -2266,7 +2300,7 @@ for(var i=0;i<state.count;i++){
   if(state.items[i].rid) play(i);
 }
 if(!state.items.some(function(it){ return !!it.rid; })){
-  setTimeout(function(){ toast("选平台、输房间号回车 · 右下角改格子数量"); }, 500);
+  setTimeout(function(){ toast("选平台、输房间号回车 · 右下角设置里改 行×列 布局"); }, 500);
 }
 })();
 </script>
