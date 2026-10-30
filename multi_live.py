@@ -59,6 +59,8 @@ HTML = r"""<!DOCTYPE html>
     line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     pointer-events:none;opacity:0;transition:opacity .18s}
   .who.on{opacity:1}
+  .who .rp{margin-left:5px;padding:0 4px;border-radius:3px;background:#e8930c;
+    color:#fff;font-size:10px;line-height:1.5;vertical-align:1px}
   .cell:hover .who{opacity:0}
 
   .msg{position:absolute;left:0;right:0;bottom:36px;text-align:center;font-size:12px;
@@ -155,6 +157,21 @@ HTML = r"""<!DOCTYPE html>
   #pollTop button:hover{border-color:#ffb98f;color:#d9541f}
   #pollTop .grow{flex:1}
   #pollStat{color:#8b93a3}
+  #pollQnLbl{color:#8b93a3;margin-left:2px}
+  #pollTop select{height:26px;padding:0 4px;border-radius:5px;border:1px solid #d8dfe9;
+    background:#f6f8fb;color:#374151;font-size:12px;cursor:pointer;outline:none;font-family:inherit}
+  #pollTop select:hover{border-color:#ffb98f;color:#d9541f}
+  /* 顶栏浮动隐藏：不占位，鼠标移到顶部才出来 */
+  #pollHot{position:absolute;left:0;right:0;top:0;height:12px;z-index:7;display:none}
+  #pollView.float #pollHot{display:block}
+  #pollView.float #pollTop{position:absolute;left:0;right:0;top:0;z-index:8;
+    transform:translateY(-101%);transition:transform .18s ease;
+    background:#ffffffee;backdrop-filter:blur(10px);box-shadow:0 8px 22px #0000001f}
+  #pollView.float #pollTop.show{transform:none}
+  #pollView.float #pollPanel{top:0}
+  /* 列表侧栏打开时，浮动顶栏让开右侧，避免挡住侧栏的关闭按钮 */
+  #pollView.float:has(#pollPanel.on) #pollTop{right:312px}
+  #pollView.float:has(#pollPanel.on) #pollHot{right:312px}
   #pollStage{position:relative;flex:1;min-height:0;background:#000}
   #pollStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;
     opacity:0;transition:opacity .15s}
@@ -185,13 +202,17 @@ HTML = r"""<!DOCTYPE html>
   .pitem:hover{background:#f7f9fc}
   .pitem .dot{width:7px;height:7px;border-radius:50%;background:#c9cfd9;flex:none}
   .pitem.ok .dot{background:#22a06b}
+  .pitem.replay .dot{background:#e8930c}
   .pitem.bad .dot{background:#d95c3a}
+  .pitem.replay .st{color:#c47a06}
   .pitem .nm{flex:1;min-width:0;display:flex;align-items:baseline;gap:5px;overflow:hidden}
   .pitem .nmMain{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pitem .nmSub{flex:none;color:#aab2bf;font-size:10px}
   .pitem .st{font-size:10px;color:#9aa2b1;flex:none}
   .pitem .del{border:0;background:none;color:#b6bdc9;font-size:14px;cursor:pointer;padding:0 2px}
   .pitem .del:hover{color:#d95c3a}
+  .pitem .open{border:0;background:none;color:#b6bdc9;font-size:12px;cursor:pointer;padding:0 2px}
+  .pitem .open:hover{color:#d9541f}
   .pollAdd{display:flex;gap:4px;margin-top:9px}
   .pollAdd select{width:66px;padding:4px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;font-family:inherit}
   .pollAdd input{flex:1;min-width:0;padding:4px 6px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;outline:none;font-family:inherit}
@@ -244,6 +265,9 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span>多路声音</span>
     <button id="btnMultiSound">关</button>
   </div>
+  <div class="row"><span>录播</span>
+    <button id="btnReplay" title="只播真直播，还是连轮播录像一起播">仅限直播</button>
+  </div>
   <div class="row"><span>轮询台</span>
     <button id="btnPollOpen">打开轮询台</button>
   </div>
@@ -264,16 +288,22 @@ HTML = r"""<!DOCTYPE html>
     画质默认取各平台最低一档（斗鱼是高清 900k，其余平台是流畅），不会一开机就拉原画。空格暂停/播放，双击放大，Esc 还原。每格右上角 × 关掉这一路。<br><br>
     声音有两种玩法。默认独听：点某一格的喇叭只听那一路。设置里把“多路声音”打开后，各格喇叭变成独立开关，可以同时开几路。右侧工具栏的喇叭图标只管声音：画面没轮播时是“全部静音 ↔ 声音轮播”，画面不动，声音按上面那行的秒数在格子之间换；画面轮播开着时变成“全部静音 ↔ 声音跟随画面”，放大哪格响哪格。设置里的“轮播”只管画面，不动声音。<br><br>
     最多 16 格。轮播在放大的画面里按顺序切有画面的格子，报错的跳过；秒数 5-600，← → 手动切。<br><br>
-    每格左上角的黑底小字是主播名，可在上面开关。浏览器路径存注册表，程序目录不会多出文件。
+    每格左上角的黑底小字是主播名，可在上面开关。设置里的“录播”默认只播真直播，录播/轮播房间不播；切成“直播+录播”才放，并在主播名后面挂个橙色“录播”。虎牙、B站能准确判断，斗鱼按 videoLoop 判断，抖音判断不了。浏览器路径存注册表，程序目录不会多出文件。
   </div>
 </div>
 
 <div id="pollView">
+  <div id="pollHot"></div>
   <div id="pollTop">
     <button id="pollBack">← 返回分屏</button>
     <span id="pollTitle">轮询台</span>
     <span id="pollStat">0 / 0 在播</span>
     <span class="grow"></span>
+    <span id="pollQnLbl">画质</span>
+    <select id="pollQn" title="轮询台取流清晰度">
+      <option>流畅</option><option>高清</option><option>超清</option>
+      <option>蓝光</option><option>原画</option>
+    </select>
     <button id="pollSound">声音 关</button>
     <button id="pollListBtn">列表</button>
   </div>
@@ -284,7 +314,7 @@ HTML = r"""<!DOCTYPE html>
     <div id="pollEmpty">还没有轮询列表<br>点右上角“列表”添加房间号或直链</div>
     <div id="pollBar">
       <button id="pollPrev" title="上一个">‹</button>
-      <button id="pollPlay" title="暂停 / 播放">⏸</button>
+      <button id="pollPlay" title="开始播放当前路">▶</button>
       <button id="pollNext" title="下一个">›</button>
       <span id="pollNow"></span>
     </div>
@@ -307,7 +337,8 @@ HTML = r"""<!DOCTYPE html>
     <div class="pollCfg">轮播间隔 <input id="pollRotSec" type="number" min="5" max="600" value="30"> 秒
       <button id="pollStart">开始轮询</button>
     </div>
-    <div class="pollTip">只把在播的加入轮播，下播或失效的自动跳过。预载下一路，切换尽量不黑屏。</div>
+    <div class="pollCfg">顶栏 <button id="pollBarMode" title="固定：一直占一条；浮动隐藏：叠在画面上，鼠标移到顶部才出来">固定</button></div>
+    <div class="pollTip">只把在播的加入轮播，下播或失效的自动跳过。预载下一路，切换尽量不黑屏。<br>顶栏“声音”只管轮询台，与分屏的声音开关互不影响，两边各自记忆，默认都关。</div>
   </div>
 </div>
 
@@ -401,10 +432,10 @@ var DY_DID = "10000000000000000000000000001501";
 var dyScriptCache = {};
 var dyRateCache = {};
 
-function dySignFn(rid){
+function dySignFn(rid, signal){
   var hit = dyScriptCache[rid];
   if(hit && Date.now() - hit.t < 1200000) return Promise.resolve(hit.f);
-  return fetch("/api/douyu/enc?rid=" + rid)
+  return fetch("/api/douyu/enc?rid=" + rid, {signal: signal})
     .then(function(r){ return r.json(); })
     .then(function(d){
       if(!d || !d.code) throw new Error((d && d.error) || "拿不到签名脚本");
@@ -439,16 +470,17 @@ function dyPickRate(qn, rates){
   return low === null ? 2 : low;
 }
 
-function douyuStream(item){
+function douyuStream(item, signal){
   var rid = item.rid;
-  return dySignFn(rid).then(function(fn){
+  return dySignFn(rid, signal).then(function(fn){
     var sig = fn(rid, DY_DID, Math.floor(Date.now()/1000));
     if(!sig || String(sig).indexOf("sign=") < 0) throw new Error("签名生成失败");
     function ask(rate){
       return fetch("/api/douyu/play?rid=" + rid, {
         method: "POST",
         headers: {"Content-Type": "application/x-www-form-urlencoded"},
-        body: sig + "&rate=" + rate
+        body: sig + "&rate=" + rate,
+        signal: signal
       }).then(function(r){ return r.json(); });
     }
     var wantLow = !item.qn || item.qn === "流畅" || item.qn === "高清";
@@ -473,8 +505,9 @@ function douyuStream(item){
       return {stream: dd.rtmp_url + "/" + dd.rtmp_live, type: "flv"};
     });
   }).catch(function(e){
+    if(e && e.name === "AbortError") throw e;
     if(window.console) console.warn("斗鱼官方接口失败，回退上游：" + (e && e.message));
-    return upstreamStream(item);
+    return upstreamStream(item, signal);
   });
 }
 
@@ -486,7 +519,7 @@ var PLATFORMS = {
 };
 
 var state = { count:4, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true,
-              audioMode:"mute", soloAudio:-1, multiSound:false, audioRotate:false };
+              audioMode:"mute", soloAudio:-1, multiSound:false, audioRotate:false, allowReplay:false };
 for(var i=0;i<16;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
 
 try{
@@ -500,6 +533,7 @@ try{
     if(typeof s.soloAudio === "number") state.soloAudio = s.soloAudio;
     if(s.multiSound) state.multiSound = true;
     if(s.audioRotate) state.audioRotate = true;
+    if(s.allowReplay) state.allowReplay = true;
     if(s.showName === false) state.showName = false;
     if(s.items) s.items.forEach(function(it,i){
       if(i<16 && it){
@@ -508,7 +542,15 @@ try{
         state.items[i].qn = it.qn || state.qn;
         state.items[i].qnPlat = it.qnPlat || "";
         state.items[i].muted = it.muted !== false;
-        state.items[i].name = it.name || "";
+        // 名字必须和"平台:房间号"配套：对不上（或旧版没记）就作废，防止换主播后还挂旧名
+        var nk = it.nk || "";
+        if(nk && nk === state.items[i].platform + ":" + state.items[i].rid){
+          state.items[i].name = it.name || "";
+          state.items[i].nk = nk;
+        }else{
+          state.items[i].name = "";
+          state.items[i].nk = "";
+        }
       }
     });
   }
@@ -527,9 +569,10 @@ function save(){
       ver:2,
       count:state.count, qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
       showName:state.showName, audioMode:state.audioMode, soloAudio:state.soloAudio,
-      multiSound:state.multiSound, audioRotate:state.audioRotate,
+      multiSound:state.multiSound, audioRotate:state.audioRotate, allowReplay:state.allowReplay,
       items:state.items.map(function(c){
-        return {platform:c.platform, rid:c.rid, qn:c.qn, qnPlat:c.qnPlat || "", muted:c.muted, name:c.name || ""};
+        return {platform:c.platform, rid:c.rid, qn:c.qn, qnPlat:c.qnPlat || "", muted:c.muted,
+                name:c.name || "", nk:c.name ? (c.platform||"")+":"+(c.rid||"") : ""};
       })
     }));
   }catch(e){}
@@ -667,6 +710,12 @@ function bind(c){
   });
 
   c.pfSel.addEventListener("change", function(){
+    // 换平台：同格里旧主播名、录播标记作废
+    if(state.items[i].platform !== c.pfSel.value){
+      state.items[i].name = "";
+      state.items[i].nk = "";
+      state.items[i].state = "";
+    }
     state.items[i].platform = c.pfSel.value;
     fillQn(c, c.pfSel.value, null);
     save();
@@ -726,8 +775,15 @@ function submit(i, raw){
   var cur = state.items[i].platform;
   var r = parseInput(raw, cur);
   if(!r.rid){ toast("没认出房间号"); return false; }
-  state.items[i].platform = r.platform || cur;
-  state.items[i].rid = r.rid;
+  var np = r.platform || cur, nr = r.rid;
+  // 换了房间/平台：旧主播名和录播标记必须作废，否则会一直显示上一个主播
+  if(state.items[i].platform !== np || state.items[i].rid !== nr){
+    state.items[i].name = "";
+    state.items[i].nk = "";
+    state.items[i].state = "";
+  }
+  state.items[i].platform = np;
+  state.items[i].rid = nr;
   var c = cells[i];
   c.pfSel.value = state.items[i].platform;
   fillQn(c, state.items[i].platform, null);
@@ -860,19 +916,47 @@ function toggleRotate(){
   }
 }
 
+var liveStateCache = {};
+
+function loadState(item){
+  if(!item || !item.rid) return Promise.resolve(null);
+  var key = item.platform + ":" + item.rid;
+  var hit = liveStateCache[key];
+  if(hit && Date.now() - hit.t < 30000) return Promise.resolve(hit.v);
+  var url = "/api/state?platform=" + encodeURIComponent(item.platform) +
+            "&rid=" + encodeURIComponent(item.rid);
+  return fetch(url).then(function(r){ return r.json(); }).then(function(d){
+    var v = {state: (d && d.state) || "unknown", name: (d && d.name) || ""};
+    liveStateCache[key] = {t: Date.now(), v: v};
+    return v;
+  }).catch(function(){ return null; });
+}
+
 var nameCache = {};
 
-function setNameCell(c, name){
+function setNameCell(c, name, replay){
   if(!c || !c.who) return;
-  c.who.textContent = name || "";
-  c.who.title = name || "";
-  c.who.classList.toggle("on", !!(name && state.showName));
+  c.who.textContent = "";
+  if(name){
+    var nm = document.createElement("span");
+    nm.className = "nmTxt";
+    nm.textContent = name;
+    c.who.appendChild(nm);
+  }
+  if(replay){
+    var rp = document.createElement("span");
+    rp.className = "rp";
+    rp.textContent = "录播";
+    c.who.appendChild(rp);
+  }
+  c.who.title = (name || "") + (replay ? (name ? " · " : "") + "录播" : "");
+  c.who.classList.toggle("on", !!(state.showName && (name || replay)));
 }
 
 function syncNameCells(){
   cells.forEach(function(c, i){
     var it = state.items[i];
-    setNameCell(c, it && it.name ? it.name : "");
+    setNameCell(c, it && it.name ? it.name : "", !!(it && it.state === "replay"));
   });
   if(typeof syncPollWho === "function") syncPollWho();
 }
@@ -886,7 +970,7 @@ function loadName(item){
             "&rid=" + encodeURIComponent(item.rid);
   return fetch(url).then(function(r){ return r.json(); }).then(function(d){
     var n = (d && d.name) || "";
-    if(n){ nameCache[key] = n; item.name = n; save(); }
+    if(n){ nameCache[key] = n; item.name = n; item.nk = key; save(); }
     return n;
   }).catch(function(){ return ""; });
 }
@@ -917,6 +1001,7 @@ function closeCell(i){
   teardown(c);
   state.items[i].rid = "";
   state.items[i].name = "";
+  state.items[i].nk = "";
   setNameCell(c, "");
   save();
   c.el.classList.remove("on", "paused");
@@ -947,14 +1032,19 @@ function teardown(c){
   try{ c.video.removeAttribute("src"); c.video.load(); }catch(e){}
 }
 
-function fetchStream(item){
-  if(item.platform === "douyu") return douyuStream(item);
-  return upstreamStream(item);
+function fetchStream(item, signal){
+  if(item.platform === "douyu") return douyuStream(item, signal);
+  return upstreamStream(item, signal);
 }
 
-function upstreamStream(item){
+function upstreamStream(item, signal){
   var ctrl = new AbortController();
+  var killed = false;
   var timer = setTimeout(function(){ ctrl.abort(); }, 25000);
+  if(signal){
+    if(signal.aborted){ killed = true; ctrl.abort(); }
+    else signal.addEventListener("abort", function(){ killed = true; ctrl.abort(); });
+  }
   var url = "/api/stream?platform="+encodeURIComponent(item.platform)+
             "&rid="+encodeURIComponent(item.rid)+
             "&qn="+encodeURIComponent(item.qn);
@@ -967,7 +1057,14 @@ function upstreamStream(item){
     })
     .catch(function(e){
       clearTimeout(timer);
-      if(e.name === "AbortError") throw new Error("取流超时");
+      if(e.name === "AbortError"){
+        if(killed){
+          var err = new Error("已取消");
+          err.name = "AbortError";
+          throw err;
+        }
+        throw new Error("取流超时");
+      }
       throw e;
     });
 }
@@ -976,6 +1073,10 @@ function play(i){
   var c = cells[i];
   if(!c) return;
   var item = state.items[i];
+  // 名字跟"平台:房间号"对不上就作废（自愈旧版本存下的脏数据）
+  if(item.name && item.nk !== item.platform + ":" + item.rid){
+    item.name = ""; item.nk = "";
+  }
   teardown(c);
   setNameCell(c, "");
   c.token++;
@@ -992,8 +1093,29 @@ function play(i){
   setMsg(c, "取流中…");
   syncCell(c);
 
+  loadState(item).then(function(st){
+    if(tk !== c.token || !st) return;
+    item.state = st.state;
+    if(st.state === "replay" && !state.allowReplay){
+      c.token++;
+      teardown(c);
+      // 只屏蔽画面，底部主播名照常显示
+      setNameCell(c, item.name || st.name || "", false);
+      setMsg(c, "录播房间，已按设置屏蔽", true);
+      return;
+    }
+    setNameCell(c, item.name || st.name || "", st.state === "replay");
+  });
+
   loadName(item).then(function(n){
-    if(tk === c.token && n) setNameCell(c, n);
+    if(!n) return;
+    if(tk !== c.token){
+      // 录播被屏蔽后 token 已自增，名字仍要补上
+      if(state.items[i] !== item || !item.rid) return;
+      if(item.state === "replay" && !state.allowReplay) setNameCell(c, n, false);
+      return;
+    }
+    setNameCell(c, n, item.state === "replay");
   });
 
   fetchStream(item).then(function(d){
@@ -1190,6 +1312,26 @@ function toggleSoundMode(){
   }
 }
 
+function syncReplayUI(){
+  var b = document.getElementById("btnReplay");
+  if(b) b.textContent = state.allowReplay ? "直播+录播" : "仅限直播";
+}
+
+function toggleReplay(){
+  state.allowReplay = !state.allowReplay;
+  syncReplayUI();
+  save();
+  toast(state.allowReplay ? "允许录播房间，格子会标“录播”" : "只播真直播，录播格子屏蔽");
+  cells.forEach(function(c, i){
+    var it = state.items[i];
+    if(it.rid && it.state === "replay") play(i);
+  });
+  if(typeof renderPollList === "function"){
+    renderPollList(); pollUpdateStat();
+    if(poll.on) pollEnsureCurrent();
+  }
+}
+
 function toggleMultiSound(){
   state.multiSound = !state.multiSound;
   if(state.multiSound){
@@ -1299,6 +1441,7 @@ document.getElementById("btnMuteAll").addEventListener("click", function(e){
 });
 
 document.getElementById("btnMultiSound").addEventListener("click", toggleMultiSound);
+document.getElementById("btnReplay").addEventListener("click", toggleReplay);
 document.getElementById("btnPauseAll").addEventListener("click", pauseAll);
 
 var panel = document.getElementById("panel");
@@ -1418,7 +1561,8 @@ window.addEventListener("beforeunload", function(){ cells.forEach(teardown); });
 // ---------- 轮询台 ----------
 var POLL_KEY = "multi-live-poll-v1";
 var POLL_PLAT = {douyu:"斗鱼", huya:"虎牙", bilibili:"B站", douyin:"抖音", direct:"直链"};
-var poll = {items:[], live:{}, checkMin:30, rotSec:30, sound:false, index:0, on:false};
+var poll = {items:[], live:{}, checkMin:30, rotSec:30, sound:false, index:0, on:false,
+            qn:"流畅", barMode:"fixed", armed:false};
 
 try{
   var pv = JSON.parse(localStorage.getItem(POLL_KEY) || "null");
@@ -1427,22 +1571,29 @@ try{
     if(pv.checkMin) poll.checkMin = Math.max(1, Math.min(720, +pv.checkMin || 30));
     if(pv.rotSec) poll.rotSec = Math.max(5, Math.min(600, +pv.rotSec || 30));
     if(pv.sound) poll.sound = true;
+    if(pv.qn && QNS.indexOf(pv.qn) >= 0) poll.qn = pv.qn;
+    if(pv.barMode === "float") poll.barMode = "float";
   }
 }catch(e){}
 
-poll.sound = state.rotateSound;
-poll.rotSec = state.rotateSec;
+poll.rotSec = state.rotateSec;   // 轮询秒数仍然两边共用
 
 function pollSave(){
   try{
     localStorage.setItem(POLL_KEY, JSON.stringify({
-      items: poll.items, checkMin: poll.checkMin, rotSec: poll.rotSec, sound: poll.sound
+      items: poll.items, checkMin: poll.checkMin, rotSec: poll.rotSec, sound: poll.sound,
+      qn: poll.qn, barMode: poll.barMode
     }));
   }catch(e){}
 }
 
 function pollLiveItems(){
-  return poll.items.filter(function(it){ return poll.live[it.id] && poll.live[it.id].ok; });
+  return poll.items.filter(function(it){
+    var st = poll.live[it.id];
+    if(!st || !st.ok) return false;
+    if(st.state === "replay" && !state.allowReplay) return false;
+    return true;
+  });
 }
 
 function pollName(it){
@@ -1458,6 +1609,13 @@ function pollSub(it){
     try{ return new URL(it.direct).hostname; }catch(e){ return "直链"; }
   }
   return (POLL_PLAT[it.platform] || it.platform) + " " + it.rid;
+}
+
+function pollRoomUrl(it){
+  if(!it || it.direct) return "";
+  var base = {douyu:"https://www.douyu.com/", huya:"https://www.huya.com/",
+              bilibili:"https://live.bilibili.com/", douyin:"https://live.douyin.com/"};
+  return (base[it.platform] || "") + (it.rid || "");
 }
 
 function pollUpdateStat(){
@@ -1478,7 +1636,8 @@ function renderPollList(){
   poll.items.forEach(function(it, idx){
     var st = poll.live[it.id];
     var row = document.createElement("div");
-    row.className = "pitem" + (st && st.ok ? " ok" : (st ? " bad" : ""));
+    var isReplay = !!(st && st.ok && st.state === "replay");
+    row.className = "pitem" + (st && st.ok ? (isReplay ? " replay" : " ok") : (st ? " bad" : ""));
     var dot = document.createElement("span"); dot.className = "dot";
     var nm = document.createElement("span"); nm.className = "nm";
     var nmMain = document.createElement("span"); nmMain.className = "nmMain";
@@ -1494,11 +1653,24 @@ function renderPollList(){
     }
     if(st && !st.ok && st.error) row.title += "\n" + st.error;
     var state = document.createElement("span"); state.className = "st";
-    state.textContent = st ? (st.ok ? "在播" : "失效") : "未查";
+    state.textContent = st ? (st.ok ? (isReplay ? "录播" : "在播") : "失效") : "未查";
+    var openBtn = null;
+    var rurl = pollRoomUrl(it);
+    if(rurl){
+      openBtn = document.createElement("button");
+      openBtn.className = "open"; openBtn.textContent = "↗";
+      openBtn.title = "在新窗口打开直播间";
+      openBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        window.open(rurl, "_blank", "noopener");
+      });
+    }
     var del = document.createElement("button"); del.className = "del"; del.textContent = "×";
     del.title = "删除";
     del.addEventListener("click", function(e){ e.stopPropagation(); pollRemove(idx); });
-    row.appendChild(dot); row.appendChild(nm); row.appendChild(state); row.appendChild(del);
+    row.appendChild(dot); row.appendChild(nm); row.appendChild(state);
+    if(openBtn) row.appendChild(openBtn);
+    row.appendChild(del);
     row.addEventListener("click", function(){ pollJump(idx); });
     box.appendChild(row);
   });
@@ -1550,18 +1722,25 @@ function pollAdd(){
   probePoll(false);
 }
 
+var pollProbeCtrl = null;
+
 function probePoll(manual){
   if(!poll.items.length){ pollUpdateStat(); if(manual) toast("列表是空的"); return; }
+  if(!pollIsOpen()) return;
   var stat = document.getElementById("pollStat");
   if(stat) stat.textContent = "检查中…";
+  if(pollProbeCtrl){ try{ pollProbeCtrl.abort(); }catch(e){} }
+  pollProbeCtrl = ("AbortController" in window) ? new AbortController() : null;
   fetch("/api/probe", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
+    signal: pollProbeCtrl ? pollProbeCtrl.signal : undefined,
     body: JSON.stringify({items: poll.items.map(function(it){
       return {platform: it.platform, rid: it.rid, direct: it.direct,
               name: manual ? "" : (it.name || "")};
     })})
   }).then(function(r){ return r.json(); }).then(function(d){
+    if(!pollIsOpen()) return;
     var res = d.results || [];
     poll.items.forEach(function(it, i){
       var r = res[i] || {ok:false, error:"无结果"};
@@ -1572,7 +1751,9 @@ function probePoll(manual){
     renderPollList(); pollUpdateStat();
     pollEnsureCurrent();
     if(manual) toast("检查完成，" + pollLiveItems().length + " 路在播");
-  }).catch(function(){
+  }).catch(function(e){
+    if(e && e.name === "AbortError") return;
+    if(!pollIsOpen()) return;
     if(stat) stat.textContent = "检查失败";
     if(manual) toast("检查失败");
   });
@@ -1585,7 +1766,11 @@ function pollEnsureCurrent(){
     pollSetMsg("没有在播的房间，等下次检查");
     return;
   }
-  pollSetMsg("");
+  if(!poll.armed){
+    // 进轮询台默认不播，等用户自己点开始
+    pollSetMsg("轮询台默认不播放<br>点底部 ▶、或列表里点一路开始");
+    return;
+  }
   var cur = pollSlots[pollActive].id;
   var ok = list.some(function(it){ return it.id === cur; });
   if(ok) return;
@@ -1608,10 +1793,12 @@ var pollActive = 0;
 var pollTimer = null;
 var pollCheckTimer = null;
 var pollTokens = [0, 0];
+var pollCtrls = [null, null];
 
 function pollDestroy(i){
   var s = pollSlots[i];
   pollTokens[i]++;
+  if(pollCtrls[i]){ try{ pollCtrls[i].abort(); }catch(e){} pollCtrls[i] = null; }
   if(!s) return;
   if(s.p){
     try{
@@ -1624,7 +1811,13 @@ function pollDestroy(i){
     s.p = null;
   }
   s.kind = ""; s.id = null;
-  try{ s.v.removeAttribute("src"); s.v.load(); }catch(e){}
+  try{
+    s.v.muted = true;
+    s.v.pause();
+    s.v.removeAttribute("src");
+    s.v.load();
+  }catch(e){}
+  syncPollPlayBtn();
 }
 
 function pollApplySound(){
@@ -1634,6 +1827,15 @@ function pollApplySound(){
   });
   var b = document.getElementById("pollSound");
   if(b) b.textContent = on ? "声音 开" : "声音 关";
+}
+
+function syncPollPlayBtn(){
+  var b = document.getElementById("pollPlay");
+  if(!b) return;
+  var s = pollSlots[pollActive];
+  var loaded = !!(s && s.id);
+  b.textContent = (!loaded || s.v.paused) ? "▶" : "⏸";
+  b.title = !loaded ? "开始播放当前路" : (s.v.paused ? "播放" : "暂停");
 }
 
 function pollAttach(i, url, type, muted){
@@ -1670,22 +1872,82 @@ function pollSlotError(i){
   }, 3000);
 }
 
-function pollResolve(it){
+function pollResolve(it, signal){
   if(it.direct) return Promise.resolve({stream: it.direct,
     type: /\.m3u8/i.test(it.direct) ? "hls" : "flv"});
-  return fetchStream({platform: it.platform, rid: it.rid, qn: "流畅"});
+  return fetchStream({platform: it.platform, rid: it.rid, qn: poll.qn || "流畅"}, signal);
+}
+
+function pollSetQn(v){
+  if(QNS.indexOf(v) < 0) v = "流畅";
+  var changed = (v !== poll.qn);
+  poll.qn = v;
+  var sel = document.getElementById("pollQn");
+  if(sel) sel.value = v;
+  pollSave();
+  if(!changed) return;
+  toast("轮询画质：" + v);
+  if(!pollIsOpen() || !poll.armed) return;
+  var list = pollLiveItems();
+  var it = list.length ? list[poll.index % list.length] : null;
+  if(!it) return;
+  pollLoad(pollActive, it, !poll.sound).then(function(ok){
+    if(ok){ pollActivate(pollActive); pollPreloadNext(); }
+  });
+}
+
+var pollBarTimer = null;
+
+function pollBarShow(on){
+  var top = document.getElementById("pollTop");
+  if(top) top.classList.toggle("show", !!on);
+}
+
+function pollBarPeek(ms){
+  if(poll.barMode !== "float") return;
+  pollBarShow(true);
+  if(pollBarTimer) clearTimeout(pollBarTimer);
+  pollBarTimer = setTimeout(function(){
+    if(poll.barMode === "float") pollBarShow(false);
+  }, ms || 2600);
+}
+
+function applyPollBarMode(){
+  var v = document.getElementById("pollView");
+  if(v) v.classList.toggle("float", poll.barMode === "float");
+  var b = document.getElementById("pollBarMode");
+  if(b) b.textContent = poll.barMode === "float" ? "浮动隐藏" : "固定";
+  if(poll.barMode === "float"){
+    pollBarShow(false);
+    if(pollIsOpen()) pollBarPeek(2600);
+  }else{
+    if(pollBarTimer){ clearTimeout(pollBarTimer); pollBarTimer = null; }
+    pollBarShow(true);
+  }
+}
+
+function pollSetBarMode(v){
+  poll.barMode = (v === "float") ? "float" : "fixed";
+  pollSave();
+  applyPollBarMode();
+  toast(poll.barMode === "float" ? "顶栏浮动隐藏：鼠标移到屏幕顶部才出来" : "顶栏固定显示");
 }
 
 function pollLoad(i, it, muted){
+  if(!pollIsOpen()) return Promise.resolve(false);
   pollDestroy(i);
   var tk = ++pollTokens[i];
-  return pollResolve(it).then(function(d){
+  var ctrl = ("AbortController" in window) ? new AbortController() : null;
+  pollCtrls[i] = ctrl;
+  return pollResolve(it, ctrl ? ctrl.signal : undefined).then(function(d){
     if(tk !== pollTokens[i]) return false;
+    pollCtrls[i] = null;
     pollSlots[i].id = it.id;
     pollAttach(i, d.stream, d.type || (/\.m3u8/i.test(d.stream) ? "hls" : "flv"), muted);
     return true;
   }).catch(function(e){
-    if(tk === pollTokens[i] && i === pollActive) toast("取流失败：" + e.message);
+    if(tk !== pollTokens[i] || (e && e.name === "AbortError")) return false;
+    if(i === pollActive) toast("取流失败：" + e.message);
     return false;
   });
 }
@@ -1694,6 +1956,13 @@ function pollActivate(i){
   pollActive = i;
   pollSlots.forEach(function(s, j){ s.v.classList.toggle("on", j === i); });
   pollApplySound();
+  // 切过来这一路直接开播（部分内核在取消静音时会自动暂停，这里补一下）
+  var v = pollSlots[i].v;
+  if(v && pollSlots[i].id && v.paused){
+    var pr = v.play();
+    if(pr && pr.catch) pr.catch(function(){});
+  }
+  syncPollPlayBtn();
 }
 
 var pollNameTried = {};
@@ -1751,7 +2020,11 @@ function pollPreloadNext(){
 
 function pollResetTimer(){
   if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
-  if(poll.on) pollTimer = setInterval(function(){ pollAdvance(1, true); }, Math.max(5, poll.rotSec) * 1000);
+  if(poll.on) pollTimer = setInterval(function(){
+    // 只有一路时不重复重载同一路（省流量、避免闪断）
+    if(!pollIsOpen() || pollLiveItems().length < 2) return;
+    pollAdvance(1, true);
+  }, Math.max(5, poll.rotSec) * 1000);
 }
 
 function pollIsOpen(){
@@ -1762,6 +2035,8 @@ function pollIsOpen(){
 function pollAdvance(dir, silent){
   var list = pollLiveItems();
   if(!list.length){ if(!silent) toast("没有在播的窗口"); return; }
+  poll.armed = true;
+  pollSetMsg("");
   poll.index = (poll.index + dir + list.length) % list.length;
   var it = list[poll.index];
   var other = 1 - pollActive;
@@ -1784,6 +2059,7 @@ function pollStart(){
   if(poll.on){ pollStop(); return; }
   var list = pollLiveItems();
   if(!list.length){ toast("先点“立即检查”，把在播的筛出来"); return; }
+  poll.armed = true;
   poll.on = true;
   poll.index = 0;
   pollSetMsg("");
@@ -1809,6 +2085,7 @@ function pollJump(idx){
   var pos = -1;
   list.forEach(function(x, i){ if(x.id === it.id) pos = i; });
   if(pos < 0){ toast("这一路不在播，先检查状态"); return; }
+  poll.armed = true;
   poll.index = pos;
   pollSetMsg("");
   pollLoad(pollActive, it, !poll.sound).then(function(ok){
@@ -1824,6 +2101,10 @@ function schedulePollCheck(){
 
 var pollWasPlaying = [];
 function openPoll(){
+  // 进轮询台默认不播：清掉上次残留的流，等你主动点开始
+  poll.armed = false;
+  pollStop();
+  pollDestroy(0); pollDestroy(1);
   document.getElementById("pollView").classList.add("on");
   document.body.classList.add("poll-open");
   document.getElementById("pollPanel").classList.add("on");
@@ -1833,30 +2114,44 @@ function openPoll(){
   });
   renderPollList(); pollUpdateStat();
   pollApplySound();
+  var qs = document.getElementById("pollQn");
+  if(qs) qs.value = poll.qn;
+  applyPollBarMode();
   syncPollWho();
-  pollSetMsg(poll.items.length ? "" : "还没有轮询列表<br>点右上角“列表”添加房间号或直链");
+  syncPollPlayBtn();
+  pollSetMsg(poll.items.length ? "轮询台默认不播放<br>点底部 ▶、或列表里点一路开始"
+                               : "还没有轮询列表<br>点右上角“列表”添加房间号或直链");
   probePoll(false);
   schedulePollCheck();
 }
 
 function closePoll(){
+  // 退出即彻底断开：停轮询、停检查、取消在途请求、销毁播放器并静音
   pollStop();
+  poll.armed = false;
   if(pollCheckTimer){ clearInterval(pollCheckTimer); pollCheckTimer = null; }
+  if(pollProbeCtrl){ try{ pollProbeCtrl.abort(); }catch(e){} pollProbeCtrl = null; }
   pollDestroy(0); pollDestroy(1);
+  pollSlots.forEach(function(s){
+    try{ s.v.muted = true; s.v.pause(); }catch(e){}
+  });
+  pollSetMsg("");
+  pollUpdateNow();
   document.getElementById("pollView").classList.remove("on");
   document.body.classList.remove("poll-open");
   pollWasPlaying.forEach(function(i){
     if(cells[i] && state.items[i].rid) cells[i].video.play().catch(function(){});
   });
   pollWasPlaying = [];
+  // 去掉 #poll，避免刷新后又自动进轮询台
+  if(location.hash === "#poll" && history.replaceState){
+    history.replaceState(null, "", location.pathname + location.search);
+  }
 }
 
+// 轮询台的声音开关与分屏完全独立，互不影响
 function pollSetSound(v){
-  poll.sound = v;
-  if(v) state.audioMode = "rotate";
-  else state.audioMode = "mute";
-  if(v && solo >= 0) state.soloAudio = solo;
-  applyAudioMode();
+  poll.sound = !!v;
   pollSave();
   var pb = document.getElementById("pollSound");
   if(pb) pb.textContent = v ? "声音 开" : "声音 关";
@@ -1897,9 +2192,29 @@ document.getElementById("pollStart").addEventListener("click", pollStart);
 document.getElementById("pollPrev").addEventListener("click", function(){ pollAdvance(-1, false); });
 document.getElementById("pollNext").addEventListener("click", function(){ pollAdvance(1, false); });
 document.getElementById("pollPlay").addEventListener("click", function(){
-  var v = pollSlots[pollActive].v;
-  if(v.paused) v.play().catch(function(){});
-  else v.pause();
+  var s = pollSlots[pollActive];
+  if(!s.id){
+    // 还没取过流：当作“开始播放当前路”
+    var list = pollLiveItems();
+    if(!list.length){ toast("没有在播的，先点“立即检查”"); return; }
+    poll.armed = true;
+    var it = list[poll.index % list.length];
+    pollSetMsg("");
+    pollLoad(pollActive, it, !poll.sound).then(function(ok){
+      if(ok){ pollActivate(pollActive); pollPreloadNext(); pollUpdateNow(); }
+    });
+    return;
+  }
+  if(s.v.paused) s.v.play().catch(function(){});
+  else s.v.pause();
+  syncPollPlayBtn();
+});
+["pv0","pv1"].forEach(function(id){
+  var v = document.getElementById(id);
+  if(!v) return;
+  v.addEventListener("play", syncPollPlayBtn);
+  v.addEventListener("pause", syncPollPlayBtn);
+  v.addEventListener("emptied", syncPollPlayBtn);
 });
 document.getElementById("pollSound").addEventListener("click", function(){
   pollSetSound(!poll.sound);
@@ -1912,13 +2227,38 @@ document.getElementById("pollCheckMin").addEventListener("change", function(e){
 document.getElementById("pollRotSec").addEventListener("change", function(e){
   pollSetRotSec(e.target.value);
 });
+document.getElementById("pollQn").addEventListener("change", function(e){
+  pollSetQn(e.target.value);
+});
+document.getElementById("pollBarMode").addEventListener("click", function(){
+  pollSetBarMode(poll.barMode === "float" ? "fixed" : "float");
+});
+(function(){
+  var hot = document.getElementById("pollHot"), top = document.getElementById("pollTop");
+  [hot, top].forEach(function(el){
+    if(!el) return;
+    el.addEventListener("mouseenter", function(){
+      if(poll.barMode !== "float") return;
+      if(pollBarTimer){ clearTimeout(pollBarTimer); pollBarTimer = null; }
+      pollBarShow(true);
+    });
+    el.addEventListener("mouseleave", function(){
+      if(poll.barMode !== "float") return;
+      if(pollBarTimer) clearTimeout(pollBarTimer);
+      pollBarTimer = setTimeout(function(){ pollBarShow(false); }, 320);
+    });
+  });
+})();
 document.getElementById("pollCheckMin").value = poll.checkMin;
 document.getElementById("pollRotSec").value = poll.rotSec;
+document.getElementById("pollQn").value = poll.qn;
+applyPollBarMode();
 renderPollList();
 
 // ---------- 启动 ----------
 build();
 applyAudioMode();
+syncReplayUI();
 if(state.audioRotate) restartAudioTimer();
 syncSoundUI();
 if(location.hash === "#poll"){ setTimeout(openPoll, 400); }
@@ -2167,6 +2507,74 @@ def _http_get_text(url, referer="", timeout=10):
     return body.decode("utf-8", "ignore")
 
 
+_STATE_CACHE = {}
+_STATE_LOCK = threading.Lock()
+_STATE_TTL = 45
+
+
+def _live_state(platform, rid):
+    """返回 {"state": live|replay|off|unknown, "name": 主播名}
+    斗鱼看 videoLoop，虎牙看 liveStatus(ON/REPLAY)，B站看 live_status(1/2)"""
+    key = (platform, rid)
+    now = time.time()
+    with _STATE_LOCK:
+        hit = _STATE_CACHE.get(key)
+    if hit and now - hit[0] < _STATE_TTL:
+        return hit[1]
+    res = {"state": "unknown", "name": ""}
+    try:
+        if platform == "douyu":
+            d = json.loads(_http_get_text("https://www.douyu.com/betard/" + rid,
+                                          "https://www.douyu.com/"))
+            room = d.get("room") or {}
+            name = str(room.get("nickname") or "").strip()[:40]
+            ss = room.get("show_status")
+            loop = room.get("videoLoop")
+            if ss == 1:
+                st = "replay" if loop == 1 else "live"
+            else:
+                st = "off"
+            res = {"state": st, "name": name}
+        elif platform == "huya":
+            d = json.loads(_http_get_text(
+                "https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=" + rid,
+                "https://m.huya.com/" + rid))
+            data = d.get("data") or {}
+            name = str((data.get("profileInfo") or {}).get("nick") or "").strip()[:40]
+            ls = str(data.get("liveStatus") or "").upper()
+            if ls == "ON":
+                st = "live"
+            elif ls == "REPLAY":
+                st = "replay"
+            else:
+                st = "off"
+            res = {"state": st, "name": name}
+        elif platform == "bilibili":
+            d = json.loads(_http_get_text(
+                "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=" + rid,
+                "https://live.bilibili.com/"))
+            data = d.get("data") or {}
+            ls = data.get("live_status")
+            st = "live" if ls == 1 else ("replay" if ls == 2 else "off")
+            name = ""
+            try:
+                a = json.loads(_http_get_text(
+                    "https://api.live.bilibili.com/live_user/v1/UserInfo/get_anchor_in_room?roomid=" + rid,
+                    "https://live.bilibili.com/"))
+                name = str(((a.get("data") or {}).get("info") or {}).get("uname") or "").strip()[:40]
+            except Exception:
+                pass
+            res = {"state": st, "name": name}
+        elif platform == "douyin":
+            ok, name, _err = _dy_probe(rid)
+            res = {"state": "live" if ok else "off", "name": name or ""}
+    except Exception:
+        return {"state": "unknown", "name": ""}
+    with _STATE_LOCK:
+        _STATE_CACHE[key] = (now, res)
+    return res
+
+
 def _anchor_name(platform, rid):
     """查主播昵称，查不到就返回空字符串，不影响在播判断"""
     try:
@@ -2304,18 +2712,19 @@ def _probe_one(it):
             ok, dy_name, err = _dy_probe(rid)
             if dy_name:
                 name = dy_name
-            return {"ok": ok, "name": name, "error": err}
+            return {"ok": ok, "name": name, "state": "live" if ok else "off", "error": err}
         if platform in ("douyu", "huya", "bilibili"):
             try:
                 fetch_via_upstream(platform, rid, "流畅")
             except Exception as e:
                 if not name:
                     name = _anchor_name(platform, rid)
-                return {"ok": False, "name": name,
+                return {"ok": False, "name": name, "state": "off",
                         "error": (str(e) or type(e).__name__)[:120]}
+            st = _live_state(platform, rid)
             if not name:
-                name = _anchor_name(platform, rid)
-            return {"ok": True, "name": name}
+                name = st.get("name") or _anchor_name(platform, rid)
+            return {"ok": True, "name": name, "state": st.get("state") or "unknown"}
         return {"ok": False, "error": "不认识的平台", "name": name}
     except Exception as e:
         return {"ok": False, "error": (str(e) or type(e).__name__)[:120], "name": name}
@@ -2440,6 +2849,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"code": code})
             except Exception as e:
                 self._json({"error": "取签名脚本失败：" + str(e)[:80]}, 400)
+            return
+        if u.path == "/api/state":
+            q = parse_qs(u.query)
+            platform = (q.get("platform") or [""])[0].strip().lower()
+            rid = (q.get("rid") or [""])[0].strip()
+            if not rid.isdigit():
+                self._json({"state": "unknown", "name": ""})
+                return
+            try:
+                self._json(_live_state(platform, rid))
+            except Exception:
+                self._json({"state": "unknown", "name": ""})
             return
         if u.path == "/api/name":
             q = parse_qs(u.query)
