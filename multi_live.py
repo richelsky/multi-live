@@ -173,7 +173,10 @@ HTML = r"""<!DOCTYPE html>
   /* 列表侧栏打开时，浮动顶栏让开右侧，避免挡住侧栏的关闭按钮 */
   #pollView.float:has(#pollPanel.on) #pollTop{right:312px}
   #pollView.float:has(#pollPanel.on) #pollHot{right:312px}
-  #pollStage{position:relative;flex:1;min-height:0;background:#000}
+  #pollStage{position:relative;flex:1;min-height:0;background:#000;
+    transition:margin-right .18s ease}
+  /* 列表侧栏打开时舞台右侧让出 312px，画面整体缩小、不被侧栏盖住右半边 */
+  #pollView:has(#pollPanel.on) #pollStage{margin-right:312px}
   #pollStage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;
     opacity:0;transition:opacity .15s}
   #pollStage video.on{opacity:1}
