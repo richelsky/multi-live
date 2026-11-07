@@ -237,6 +237,58 @@ HTML = r"""<!DOCTYPE html>
   .pollCfg button{padding:4px 8px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;cursor:pointer;font-family:inherit}
   .pollCfg button:hover{border-color:#ffb98f;color:#d9541f}
   .pollTip{margin-top:9px;padding-top:8px;border-top:1px solid #eef1f6;color:#9aa2b1;font-size:10.5px;line-height:1.7}
+  /* 频道侧栏：勾选谁上屏 */
+  #stage{transition:margin-right .18s ease}
+  body:has(#chPanel.on) #stage{margin-right:300px}
+  #chPanel{position:fixed;right:0;top:0;bottom:0;width:300px;background:#fff;z-index:42;
+    border-left:1px solid #e3e8f0;box-shadow:-10px 0 28px #00000012;
+    transform:translateX(101%);transition:transform .18s ease;
+    display:flex;flex-direction:column;padding:10px 12px;box-sizing:border-box}
+  #chPanel.on{transform:none}
+  #chPanel h4{margin:0 0 8px;font-size:12px;color:#6b7280;display:flex;align-items:center;gap:6px;flex:none}
+  #chPanel h4 .grow{flex:1}
+  #chPanel h4 button{border:0;background:none;color:#8b93a3;font-size:16px;cursor:pointer;padding:0 2px}
+  #chPanel h4 button:hover{color:#d9541f}
+  .chAdd{display:flex;gap:4px;flex:none}
+  .chAdd select{width:66px;padding:4px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;font-family:inherit}
+  .chAdd input{flex:1;min-width:0;padding:4px 6px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:11px;outline:none;font-family:inherit}
+  .chAdd button{padding:4px 9px;border:1px solid #dde3ec;border-radius:5px;background:#f4f6fa;font-size:12px;cursor:pointer;font-family:inherit}
+  .chAdd button:hover{border-color:#ffb98f;color:#d9541f}
+  .chTip{flex:none;margin:8px 0 6px;font-size:10.5px;color:#9aa2b1;line-height:1.6}
+  #chList{flex:1;min-height:0;overflow:auto;margin:0 -4px;padding:0 4px}
+  .chItem{display:flex;align-items:center;gap:5px;padding:5px 4px;border-radius:5px;font-size:12px;color:#374151}
+  .chItem:hover{background:#f6f8fb}
+  .chItem input[type=checkbox]{flex:none;margin:0;width:13px;height:13px;accent-color:#ff7a2f;cursor:pointer}
+  .chItem .no{flex:none;min-width:14px;font-size:10px;color:#aab2bf;font-variant-numeric:tabular-nums;text-align:right}
+  .chItem .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chItem .nm small{color:#aab2bf;font-size:10px;margin-left:4px}
+  .chItem.queued .nm{color:#b6bdc9}
+  .chItem.queued .nm small{color:#c9cfd8}
+  .chItem .mv,.chItem .del{border:0;background:none;color:#c2c9d3;font-size:11px;cursor:pointer;padding:0 1px;flex:none}
+  .chItem .mv:hover,.chItem .del:hover{color:#d9541f}
+  .chItem .del{font-size:13px}
+  #chEmpty{padding:14px 4px;font-size:11.5px;color:#9aa2b1;line-height:1.7}
+  /* 通用悬浮切换钮：圆形，默认隐藏，鼠标滑到右下角才浮出来；侧栏开时常显并让位 */
+  #viewHot{position:fixed;right:0;bottom:0;width:76px;height:76px;z-index:69;
+    transition:right .18s ease}
+  #viewSwitch{position:fixed;right:17px;bottom:17px;z-index:70;width:42px;height:42px;
+    display:grid;place-items:center;padding:0;border-radius:50%;
+    border:1px solid #ffffff26;background:#000000b3;color:#fff;
+    font-size:16px;line-height:1;font-family:inherit;cursor:pointer;
+    backdrop-filter:blur(6px);box-shadow:0 4px 16px #0000003d;
+    opacity:0;transform:scale(.86);pointer-events:none;
+    transition:opacity .16s,transform .16s,background .15s,border-color .15s,color .15s,right .18s ease}
+  #viewHot:hover ~ #viewSwitch,#viewSwitch:hover{opacity:1;transform:none;pointer-events:auto}
+  #viewSwitch:hover{background:#000000d9;border-color:#ff7a2f}
+  body.poll-open #viewSwitch{background:#ffffff;color:#1f2430;border-color:#dde3ec}
+  body.poll-open #viewSwitch:hover{border-color:#ff7a2f;color:#d9541f}
+  /* 侧栏打开：按钮常显，并跟着侧栏让位 */
+  body:has(#chPanel.on) #viewSwitch,body:has(#pollView.on #pollPanel.on) #viewSwitch{
+    opacity:1;transform:none;pointer-events:auto}
+  body:has(#chPanel.on) #viewSwitch{right:317px}
+  body:has(#chPanel.on) #viewHot{right:300px}
+  body:has(#pollView.on #pollPanel.on) #viewSwitch{right:329px}
+  body:has(#pollView.on #pollPanel.on) #viewHot{right:312px}
 </style>
 </head>
 <body>
@@ -247,6 +299,7 @@ HTML = r"""<!DOCTYPE html>
   <button id="btnPauseAll" title="全部暂停"><svg class="i-pause" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="4.1" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/><rect x="9.2" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.2 3.1v9.8L12.8 8z" fill="currentColor"/></svg></button>
   <button id="btnMuteAll" title="声音（点开选模式）"><svg class="i-muted" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8.4 3.2 5.2 6H2.9v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.6 5.9 14.3 10M14.3 5.9l-3.7 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><svg class="i-sound" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M7.9 3.2 4.7 6H2.4v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.3 5.9a3 3 0 0 1 0 4.2M12.4 4.2a5.6 5.6 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
   <button id="btnFull" title="全屏（F）">⛶</button>
+  <button id="btnCh" title="频道列表：勾选谁上屏">☰</button>
   <button id="btnCfg" title="设置">⚙</button>
   <button id="btnExit" title="退出程序"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5.1"/><path d="M4.9 4.5a4.7 4.7 0 1 0 6.2 0"/></svg></button>
 </div>
@@ -282,9 +335,6 @@ HTML = r"""<!DOCTYPE html>
   <div class="row"><span>录播</span>
     <button id="btnReplay" title="只播真直播，还是连轮播录像一起播">仅限直播</button>
   </div>
-  <div class="row"><span>轮询台</span>
-    <button id="btnPollOpen">打开轮询台</button>
-  </div>
   <div class="row"><span>浏览器</span>
     <input id="browserPath" class="path" placeholder="chrome.exe 完整路径" autocomplete="off" spellcheck="false">
   </div>
@@ -306,10 +356,20 @@ HTML = r"""<!DOCTYPE html>
   </div>
 </div>
 
+<div id="chPanel">
+  <h4>频道 <span class="grow"></span><button id="chClose" title="关闭">×</button></h4>
+  <div class="chAdd">
+    <select id="chPf" title="平台"></select>
+    <input id="chInput" type="text" placeholder="房间号或直播间链接" autocomplete="off" spellcheck="false">
+    <button id="chAddBtn" title="添加到列表">＋</button>
+  </div>
+  <div class="chTip" id="chTip">勾选的按顺序占格子，多出来的排队。</div>
+  <div id="chList"></div>
+</div>
+
 <div id="pollView">
   <div id="pollHot"></div>
   <div id="pollTop">
-    <button id="pollBack">← 返回分屏</button>
     <span id="pollTitle">轮询台</span>
     <span id="pollStat">0 / 0 在播</span>
     <span class="grow"></span>
@@ -352,11 +412,16 @@ HTML = r"""<!DOCTYPE html>
       <button id="pollStart">开始轮询</button>
     </div>
     <div class="pollCfg">顶栏 <button id="pollBarMode" title="固定：一直占一条；浮动隐藏：叠在画面上，鼠标移到顶部才出来">固定</button></div>
-    <div class="pollTip">只把在播的加入轮播，下播或失效的自动跳过。预载下一路，切换尽量不黑屏。<br>顶栏“声音”只管轮询台，与分屏的声音开关互不影响，两边各自记忆，默认都关。</div>
+    <div class="pollCfg">主播名 <button id="pollNameBtn" title="轮询台自己的主播名开关，不影响分屏">显示</button>
+      <span>录播</span> <button id="pollReplayBtn" title="轮询台自己的录播开关，不影响分屏">仅限直播</button></div>
+    <div class="pollTip">只把在播的加入轮播，下播或失效的自动跳过。预载下一路，切换尽量不黑屏。<br>轮询台的画质、声音、主播名、录播、轮播间隔都跟分屏各管各的；切走时两边都会彻底断开取流。</div>
   </div>
 </div>
 
 <div id="toast"></div>
+
+<div id="viewHot" title=""></div>
+<button id="viewSwitch" title="在 分屏 和 轮询台 之间切换（切走的一边会彻底断开）">⇄</button>
 
 <script>
 !function(e,t){"object"==typeof exports&&"object"==typeof module?module.exports=t():"function"==typeof define&&define.amd?define([],t):"object"==typeof exports?exports.flvjs=t():e.flvjs=t()}(self,(function(){return function(){var e={264:function(e,t,i){
@@ -532,9 +597,27 @@ var PLATFORMS = {
   douyin:   {name:"抖音",  qn:true,  ph:"房间号"}
 };
 
-var state = { count:4, rows:2, cols:2, qn:"流畅", items:[], rotate:false, rotateSec:30, rotateSound:false, showName:true,
+var state = { count:4, rows:2, cols:2, qn:"流畅", items:[], channels:[], rotate:false, rotateSec:30, rotateSound:false, showName:true,
               audioMode:"mute", soloAudio:-1, multiSound:false, audioRotate:false, allowReplay:false };
 for(var i=0;i<64;i++) state.items.push({platform:"douyu", rid:"", qn:"流畅", muted:true});
+
+// 频道库：勾选的按顺序占分屏格子，格子内容由它派生
+var chSeq = 0;
+function chNextId(){
+  chSeq++;
+  return "c" + Date.now().toString(36) + chSeq;
+}
+function mkChannel(platform, rid, qn){
+  return {id: chNextId(), platform: platform || "douyu", rid: rid || "",
+          qn: qn || state.qn, name:"", nk:"", on:true};
+}
+function channelById(id){
+  for(var k=0;k<state.channels.length;k++) if(state.channels[k].id === id) return state.channels[k];
+  return null;
+}
+function onChannels(){
+  return state.channels.filter(function(c){ return c.on; });
+}
 
 // 旧存档只有 count：按老版 colsFor 的布局习惯折算成 行×列
 function deriveRC(n){
@@ -575,6 +658,7 @@ try{
         state.items[i].qn = it.qn || state.qn;
         state.items[i].qnPlat = it.qnPlat || "";
         state.items[i].muted = it.muted !== false;
+        state.items[i].cid = it.cid || "";
         // 名字必须和"平台:房间号"配套：对不上（或旧版没记）就作废，防止换主播后还挂旧名
         var nk = it.nk || "";
         if(nk && nk === state.items[i].platform + ":" + state.items[i].rid){
@@ -586,8 +670,33 @@ try{
         }
       }
     });
+    if(s.channels && s.channels.length){
+      s.channels.forEach(function(ch){
+        if(!ch) return;
+        var p = PLATFORMS[ch.platform] ? ch.platform : "douyu";
+        var rid = ch.rid || "";
+        var c = {id: ch.id || chNextId(), platform:p, rid:rid, qn: ch.qn || state.qn,
+                 name: ch.name || "", nk: ch.nk || "", on: ch.on !== false};
+        // 名字同样要对得上房间
+        if(!c.nk || c.nk !== p + ":" + rid){ c.name = ""; c.nk = ""; }
+        state.channels.push(c);
+      });
+    }
   }
 }catch(e){}
+
+// 老存档没有频道库：把格子里已有的房间号收进频道库，无缝升级
+if(!s || !s.channels){
+  for(var mi = 0; mi < state.count; mi++){
+    var mIt = state.items[mi];
+    if(!mIt.rid) continue;
+    var mCh = mkChannel(mIt.platform, mIt.rid, mIt.qn);
+    mCh.name = mIt.name || "";
+    mCh.nk = mIt.nk || "";
+    state.channels.push(mCh);
+    mIt.cid = mCh.id;
+  }
+}
 
 // v2：之前斗鱼默认被设成了原画，这里统一拉回最低档，避免一开机就满载
 if(!s || s.ver !== 2){
@@ -604,9 +713,14 @@ function save(){
       qn:state.qn, rotateSec:state.rotateSec, rotateSound:state.rotateSound,
       showName:state.showName, audioMode:state.audioMode, soloAudio:state.soloAudio,
       multiSound:state.multiSound, audioRotate:state.audioRotate, allowReplay:state.allowReplay,
+      channels:state.channels.map(function(ch){
+        return {id:ch.id, platform:ch.platform, rid:ch.rid, qn:ch.qn,
+                name:ch.name || "", nk:ch.nk || "", on:ch.on !== false};
+      }),
       items:state.items.map(function(c){
         return {platform:c.platform, rid:c.rid, qn:c.qn, qnPlat:c.qnPlat || "", muted:c.muted,
-                name:c.name || "", nk:c.name ? (c.platform||"")+":"+(c.rid||"") : ""};
+                name:c.name || "", nk:c.name ? (c.platform||"")+":"+(c.rid||"") : "",
+                cid:c.cid || ""};
       })
     }));
   }catch(e){}
@@ -748,14 +862,23 @@ function bind(c){
       state.items[c.i].state = "";
     }
     state.items[c.i].platform = c.pfSel.value;
+    var chp = channelById(state.items[c.i].cid || "");
+    if(chp){
+      chp.platform = c.pfSel.value;
+      chp.name = "";
+      chp.nk = "";
+    }
     fillQn(c, c.pfSel.value, null);
     save();
     if(state.items[c.i].rid) play(c.i);
+    renderChannels();
   });
   c.pfSel.addEventListener("click", function(e){ e.stopPropagation(); });
 
   c.qnSel.addEventListener("change", function(){
     state.items[c.i].qn = c.qnSel.value;
+    var chq = channelById(state.items[c.i].cid || "");
+    if(chq) chq.qn = c.qnSel.value;
     save();
     if(state.items[c.i].rid) play(c.i);
   });
@@ -812,17 +935,190 @@ function bind(c){
 
 // ---------- 拖动排序 ----------
 // 两格整体对调：数据(items)、DOM(el)、播放器对象一起换家，不重新取流
+// ---------- 频道库：勾选谁上屏 ----------
+// 把勾选的频道按顺序铺到格子上，返回真正变化的格子号
+function applyChannels(){
+  var chs = onChannels();
+  var changes = [];
+  for(var i = 0; i < state.count; i++){
+    var ch = chs[i] || null;
+    var it = state.items[i];
+    var np = ch ? ch.platform : "douyu";
+    var nr = ch ? (ch.rid || "") : "";
+    var ncid = ch ? ch.id : "";
+    if(it.platform !== np || it.rid !== nr || (it.cid || "") !== ncid){
+      it.platform = np;
+      it.rid = nr;
+      it.cid = ncid;
+      it.name = ch ? (ch.name || "") : "";
+      it.nk = ch ? (ch.nk || "") : "";
+      it.state = "";
+      if(ch && ch.qn) it.qn = ch.qn;
+      changes.push(i);
+    }
+  }
+  save();
+  return changes;
+}
+
+// 清空一格的画面（没频道或频道被撤下时用）
+function clearCellView(i){
+  var c = cells[i];
+  if(!c) return;
+  teardown(c);
+  setNameCell(c, "");
+  setMsg(c, "");
+  c.el.classList.remove("on", "paused");
+  syncCell(c);
+}
+
+function applyChannelsPlay(){
+  var changes = applyChannels();
+  for(var k = 0; k < changes.length; k++){
+    var i = changes[k];
+    if(!cells[i]) continue;
+    if(state.items[i].rid) play(i);
+    else clearCellView(i);
+  }
+  renderChannels();
+}
+
+function renderChannels(){
+  var box = document.getElementById("chList");
+  if(!box) return;
+  var tip = document.getElementById("chTip");
+  box.innerHTML = "";
+  var cap = state.count;
+  var shown = 0;
+  if(!state.channels.length){
+    var e = document.createElement("div");
+    e.id = "chEmpty";
+    e.textContent = "还没有频道。上面选平台、填房间号或粘链接，点＋加进来；也可以直接在格子里填，会自动收进这个列表。";
+    box.appendChild(e);
+    if(tip) tip.textContent = "勾选的按顺序占格子，多出来的排队。";
+    return;
+  }
+  state.channels.forEach(function(ch, idx){
+    var row = document.createElement("div");
+    row.className = "chItem";
+    var cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!ch.on;
+    cb.title = ch.on ? "取消勾选：从分屏撤下" : "勾选：上分屏";
+    cb.addEventListener("click", function(e){ e.stopPropagation(); });
+    cb.addEventListener("change", function(){
+      ch.on = cb.checked;
+      if(ch.on && onChannels().length > cap) toast("格子只有 " + cap + " 个，这一路先排队");
+      save();
+      applyChannelsPlay();
+    });
+    var no = document.createElement("span");
+    no.className = "no";
+    if(ch.on){
+      shown++;
+      no.textContent = shown;
+      if(shown > cap) row.classList.add("queued");
+    }
+    var nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = ch.name || (ch.platform + " " + ch.rid);
+    if(ch.name){
+      var sub = document.createElement("small");
+      sub.textContent = (PLATFORMS[ch.platform] ? PLATFORMS[ch.platform].name : ch.platform) + " " + ch.rid;
+      nm.appendChild(sub);
+    }
+    row.title = (PLATFORMS[ch.platform] ? PLATFORMS[ch.platform].name : ch.platform) + " " + ch.rid +
+                (ch.on ? (shown > cap ? "（排队中）" : "") : "（未勾选）");
+    var up = document.createElement("button");
+    up.className = "mv"; up.textContent = "▲"; up.title = "上移";
+    up.addEventListener("click", function(e){ e.stopPropagation(); moveChannel(idx, -1); });
+    var dn = document.createElement("button");
+    dn.className = "mv"; dn.textContent = "▼"; dn.title = "下移";
+    dn.addEventListener("click", function(e){ e.stopPropagation(); moveChannel(idx, 1); });
+    var del = document.createElement("button");
+    del.className = "del"; del.textContent = "×"; del.title = "从列表删除";
+    del.addEventListener("click", function(e){ e.stopPropagation(); removeChannel(ch.id); });
+    row.appendChild(cb); row.appendChild(no); row.appendChild(nm);
+    row.appendChild(up); row.appendChild(dn); row.appendChild(del);
+    box.appendChild(row);
+  });
+  if(tip){
+    var on = onChannels().length;
+    tip.textContent = "已勾选 " + on + " 路，格子 " + cap + " 个" + (on > cap ? "，超出的排队" : "") + "。";
+  }
+}
+
+function moveChannel(idx, dir){
+  var j = idx + dir;
+  if(j < 0 || j >= state.channels.length) return;
+  var t = state.channels[idx];
+  state.channels[idx] = state.channels[j];
+  state.channels[j] = t;
+  save();
+  applyChannelsPlay();
+}
+
+function removeChannel(id){
+  state.channels = state.channels.filter(function(ch){ return ch.id !== id; });
+  save();
+  applyChannelsPlay();
+}
+
+function addChannel(platform, raw){
+  var r = parseInput(raw, platform);
+  if(!r || !r.rid){ toast("没认出房间号"); return false; }
+  var pf = r.platform || platform;
+  for(var k = 0; k < state.channels.length; k++){
+    var c = state.channels[k];
+    if(c.platform === pf && c.rid === r.rid){
+      if(!c.on){ c.on = true; save(); applyChannelsPlay(); toast("已在列表，重新勾上了"); }
+      else toast("列表里已经有这一路");
+      return true;
+    }
+  }
+  state.channels.push(mkChannel(pf, r.rid, state.qn));
+  save();
+  applyChannelsPlay();
+  toast("已添加：" + (PLATFORMS[pf] ? PLATFORMS[pf].name : pf) + " " + r.rid);
+  return true;
+}
+
+// 侧栏开合：等过渡结束再重排格子（stage 宽度变了）
+function chPanelToggle(force){
+  var p = document.getElementById("chPanel");
+  if(!p) return;
+  var on = (typeof force === "boolean") ? force : !p.classList.contains("on");
+  p.classList.toggle("on", on);
+  if(on) renderChannels();
+  setTimeout(layout, 220);
+}
+
 function swapCells(a, b){
   if(a === b || !cells[a] || !cells[b]) return;
+  var cidA = state.items[a].cid, cidB = state.items[b].cid;
   var t = state.items[a]; state.items[a] = state.items[b]; state.items[b] = t;
   var ca = cells[a]; cells[a] = cells[b]; cells[b] = ca;
   cells[a].i = a; cells[b].i = b;
+  // 频道库里两条的先后也跟着换，保证重启后顺序一致
+  if(cidA && cidB){
+    var ia = -1, ib = -1;
+    state.channels.forEach(function(ch, k){
+      if(ch.id === cidA) ia = k;
+      else if(ch.id === cidB) ib = k;
+    });
+    if(ia >= 0 && ib >= 0){
+      var tc = state.channels[ia];
+      state.channels[ia] = state.channels[ib];
+      state.channels[ib] = tc;
+    }
+  }
   if(selected === a) selected = b; else if(selected === b) selected = a;
   if(solo === a) solo = b; else if(solo === b) solo = a;
   if(state.soloAudio === a) state.soloAudio = b;
   else if(state.soloAudio === b) state.soloAudio = a;
   layout(); save();
   syncCell(cells[a]); syncCell(cells[b]);
+  renderChannels();
 }
 
 var cellDrag = null;
@@ -885,19 +1181,43 @@ function submit(i, raw){
   var r = parseInput(raw, cur);
   if(!r.rid){ toast("没认出房间号"); return false; }
   var np = r.platform || cur, nr = r.rid;
-  // 换了房间/平台：旧主播名和录播标记必须作废，否则会一直显示上一个主播
-  if(state.items[i].platform !== np || state.items[i].rid !== nr){
-    state.items[i].name = "";
-    state.items[i].nk = "";
-    state.items[i].state = "";
+  var it = state.items[i];
+  var ch = it.cid ? channelById(it.cid) : null;
+  if(ch){
+    // 这一格绑着频道：改的就是频道本身，列表里的名字/号跟着变
+    if(ch.platform !== np || ch.rid !== nr){
+      ch.platform = np;
+      ch.rid = nr;
+      ch.name = "";
+      ch.nk = "";
+      it.name = "";
+      it.nk = "";
+      it.state = "";
+    }
+    ch.on = true;
+  }else{
+    // 空格子直接填：自动进频道库，插到第 i 个勾选位，保证它就落在这一格
+    var nch = mkChannel(np, nr, it.qn);
+    var onList = state.channels.filter(function(c){ return c.on; });
+    var anchor = onList[i] || null;
+    var pos = -1;
+    if(anchor){
+      for(var k = 0; k < state.channels.length; k++){
+        if(state.channels[k].id === anchor.id){ pos = k; break; }
+      }
+    }
+    if(pos >= 0) state.channels.splice(pos, 0, nch);
+    else state.channels.push(nch);
+    it.cid = nch.id;
   }
-  state.items[i].platform = np;
-  state.items[i].rid = nr;
+  it.platform = np;
+  it.rid = nr;
   var c = cells[i];
-  c.pfSel.value = state.items[i].platform;
-  fillQn(c, state.items[i].platform, null);
+  c.pfSel.value = np;
+  fillQn(c, np, null);
   save();
   play(i);
+  renderChannels();
   return true;
 }
 
@@ -1070,6 +1390,22 @@ function syncNameCells(){
   if(typeof syncPollWho === "function") syncPollWho();
 }
 
+// 取到主播名后同时写回格子和频道库
+function adoptName(item, name){
+  if(!item || !name || !item.rid || item.name === name) return;
+  var key = item.platform + ":" + item.rid;
+  item.name = name;
+  item.nk = key;
+  var ch = channelById(item.cid || "");
+  if(ch){
+    ch.name = name;
+    ch.nk = key;
+  }
+  save();
+  var p = document.getElementById("chPanel");
+  if(p && p.classList.contains("on")) renderChannels();
+}
+
 function loadName(item){
   if(!item || !item.rid) return Promise.resolve("");
   if(item.name) return Promise.resolve(item.name);
@@ -1079,7 +1415,7 @@ function loadName(item){
             "&rid=" + encodeURIComponent(item.rid);
   return fetch(url).then(function(r){ return r.json(); }).then(function(d){
     var n = (d && d.name) || "";
-    if(n){ nameCache[key] = n; item.name = n; item.nk = key; save(); }
+    if(n){ nameCache[key] = n; adoptName(item, n); }
     return n;
   }).catch(function(){ return ""; });
 }
@@ -1107,16 +1443,24 @@ function setSolo(i){
 function closeCell(i){
   var c = cells[i];
   if(!c) return;
+  var cid = state.items[i].cid;
   teardown(c);
   state.items[i].rid = "";
   state.items[i].name = "";
   state.items[i].nk = "";
+  state.items[i].state = "";
+  state.items[i].cid = "";
+  // 关掉这一格＝从频道列表删掉；后面排队的会顶上来
+  if(cid){
+    state.channels = state.channels.filter(function(ch){ return ch.id !== cid; });
+  }
   setNameCell(c, "");
   save();
   c.el.classList.remove("on", "paused");
   setMsg(c, "");
   syncCell(c);
   if(solo === i){ solo = -1; layout(); }
+  if(cid) applyChannelsPlay();
 }
 
 // ---------- 播放 ----------
@@ -1205,6 +1549,7 @@ function play(i){
   loadState(item).then(function(st){
     if(tk !== c.token || !st) return;
     item.state = st.state;
+    if(!item.name && st.name) adoptName(item, st.name);
     if(st.state === "replay" && !state.allowReplay){
       c.token++;
       teardown(c);
@@ -1512,6 +1857,7 @@ function applyRowsCols(rows, cols){
   cells.forEach(teardown);
   state.rows = r; state.cols = c2;
   state.count = r * c2;
+  applyChannels();  // 格子数变了：按频道库重新铺一遍
   if(solo >= state.count) solo = -1;
   save(); build();
   for(var i=0;i<state.count;i++) if(state.items[i].rid) play(i);
@@ -1556,8 +1902,10 @@ document.getElementById("rotateSec").addEventListener("change", function(e){
   if(!v || v < 5) v = 5;
   if(v > 600) v = 600;
   e.target.value = v;
-  if(typeof pollSetRotSec === "function") pollSetRotSec(v);
-  else { state.rotateSec = v; save(); restartRotateTimer(); }
+  state.rotateSec = v;
+  save();
+  restartRotateTimer();
+  restartAudioTimer();
 });
 
 
@@ -1663,6 +2011,8 @@ document.addEventListener("keydown", function(e){
       var pp = document.getElementById("pollPanel");
       if(pp && pp.classList.contains("on")){ pp.classList.remove("on"); return; }
     }
+    var chp = document.getElementById("chPanel");
+    if(chp && chp.classList.contains("on")){ chPanelToggle(false); return; }
     if(solo>=0){ setSolo(-1); return; }
     return;
   }
@@ -1699,27 +2049,28 @@ window.addEventListener("beforeunload", function(){ cells.forEach(teardown); });
 var POLL_KEY = "multi-live-poll-v1";
 var POLL_PLAT = {douyu:"斗鱼", huya:"虎牙", bilibili:"B站", douyin:"抖音", direct:"直链"};
 var poll = {items:[], live:{}, checkMin:30, rotSec:30, sound:false, index:0, on:false,
-            qn:"流畅", barMode:"fixed", armed:false};
+            qn:"流畅", barMode:"fixed", armed:false, showName:true, allowReplay:false};
 
 try{
   var pv = JSON.parse(localStorage.getItem(POLL_KEY) || "null");
   if(pv){
     if(Array.isArray(pv.items)) poll.items = pv.items.filter(function(x){ return x && x.id; });
     if(pv.checkMin) poll.checkMin = Math.max(1, Math.min(720, +pv.checkMin || 30));
+    // 轮播间隔与分屏彻底分开，各存各的
     if(pv.rotSec) poll.rotSec = Math.max(5, Math.min(600, +pv.rotSec || 30));
     if(pv.sound) poll.sound = true;
     if(pv.qn && QNS.indexOf(pv.qn) >= 0) poll.qn = pv.qn;
     if(pv.barMode === "float") poll.barMode = "float";
+    if(pv.showName === false) poll.showName = false;
+    if(pv.allowReplay) poll.allowReplay = true;
   }
 }catch(e){}
-
-poll.rotSec = state.rotateSec;   // 轮询秒数仍然两边共用
 
 function pollSave(){
   try{
     localStorage.setItem(POLL_KEY, JSON.stringify({
       items: poll.items, checkMin: poll.checkMin, rotSec: poll.rotSec, sound: poll.sound,
-      qn: poll.qn, barMode: poll.barMode
+      qn: poll.qn, barMode: poll.barMode, showName: poll.showName, allowReplay: poll.allowReplay
     }));
   }catch(e){}
 }
@@ -1728,7 +2079,7 @@ function pollLiveItems(){
   return poll.items.filter(function(it){
     var st = poll.live[it.id];
     if(!st || !st.ok) return false;
-    if(st.state === "replay" && !state.allowReplay) return false;
+    if(st.state === "replay" && !poll.allowReplay) return false;
     return true;
   });
 }
@@ -2179,7 +2530,15 @@ function syncPollWho(){
   var n = (it && it.name) ? it.name : "";
   who.textContent = n;
   who.title = n;
-  who.classList.toggle("on", !!(n && state.showName));
+  who.classList.toggle("on", !!(n && poll.showName));
+}
+
+// 轮询台自己的开关状态同步到按钮
+function syncPollExtrasUI(){
+  var b1 = document.getElementById("pollNameBtn");
+  if(b1) b1.textContent = poll.showName ? "显示" : "隐藏";
+  var b2 = document.getElementById("pollReplayBtn");
+  if(b2) b2.textContent = poll.allowReplay ? "直播+录播" : "仅限直播";
 }
 
 function pollEnsureName(it){
@@ -2303,8 +2662,28 @@ function schedulePollCheck(){
   pollCheckTimer = setInterval(function(){ probePoll(false); }, Math.max(1, poll.checkMin) * 60000);
 }
 
-var pollWasPlaying = [];
+// 悬浮钮是圆形图标，文案放 title 里
+function syncViewBtn(){
+  var b = document.getElementById("viewSwitch");
+  if(!b) return;
+  b.title = pollIsOpen()
+    ? "回分屏（轮询台会彻底断开取流）"
+    : "去轮询台（分屏会彻底断开取流）";
+}
+
 function openPoll(){
+  // 进轮询台：先把频道侧栏收起，避免叠在一起
+  if(typeof chPanelToggle === "function") chPanelToggle(false);
+  // 分屏彻底断开：停轮播、拆播放器、清画面，一点取流都不留
+  if(state.rotate) stopRotate(true);
+  if(state.audioRotate) stopAudioRotate(true);
+  if(solo >= 0) setSolo(-1);
+  cells.forEach(function(c){
+    c.token++;
+    teardown(c);
+    c.el.classList.remove("on", "paused");
+    setMsg(c, "");
+  });
   // 进轮询台默认不播：清掉上次残留的流，等你主动点开始
   poll.armed = false;
   pollStop();
@@ -2312,17 +2691,15 @@ function openPoll(){
   document.getElementById("pollView").classList.add("on");
   document.body.classList.add("poll-open");
   document.getElementById("pollPanel").classList.add("on");
-  pollWasPlaying = [];
-  cells.forEach(function(c, i){
-    if(c.video && !c.video.paused){ pollWasPlaying.push(i); c.video.pause(); }
-  });
   renderPollList(); pollUpdateStat();
   pollApplySound();
+  syncPollExtrasUI();
   var qs = document.getElementById("pollQn");
   if(qs) qs.value = poll.qn;
   applyPollBarMode();
   syncPollWho();
   syncPollPlayBtn();
+  syncViewBtn();
   pollSetMsg(poll.items.length ? "轮询台默认不播放<br>点底部 ▶、或列表里点一路开始"
                                : "还没有轮询列表<br>点右上角“列表”添加房间号或直链");
   probePoll(false);
@@ -2343,10 +2720,12 @@ function closePoll(){
   pollUpdateNow();
   document.getElementById("pollView").classList.remove("on");
   document.body.classList.remove("poll-open");
-  pollWasPlaying.forEach(function(i){
-    if(cells[i] && state.items[i].rid) cells[i].video.play().catch(function(){});
-  });
-  pollWasPlaying = [];
+  // 回分屏：格子里有房间号的重新取流（刚才全拆了）
+  for(var i = 0; i < state.count; i++){
+    if(state.items[i].rid && cells[i]) play(i);
+  }
+  applyAudioMode();
+  syncViewBtn();
   // 去掉 #poll，避免刷新后又自动进轮询台
   if(location.hash === "#poll" && history.replaceState){
     history.replaceState(null, "", location.pathname + location.search);
@@ -2362,24 +2741,38 @@ function pollSetSound(v){
   pollApplySound();
 }
 
+// 轮询台自己的轮播间隔，不再影响分屏
 function pollSetRotSec(v){
   v = Math.max(5, Math.min(600, parseInt(v, 10) || 30));
-  state.rotateSec = v;
   poll.rotSec = v;
-  var a = document.getElementById("rotateSec");
   var b = document.getElementById("pollRotSec");
-  var c = document.getElementById("sndSec");
-  if(a) a.value = String(v);
   if(b) b.value = String(v);
-  if(c && document.activeElement !== c) c.value = String(v);
-  save(); pollSave();
-  restartRotateTimer();
-  restartAudioTimer();
+  pollSave();
   pollResetTimer();
 }
 
-document.getElementById("btnPollOpen").addEventListener("click", openPoll);
-document.getElementById("pollBack").addEventListener("click", closePoll);
+// 通用悬浮钮：分屏 ⇄ 轮询台
+function switchView(){
+  if(pollIsOpen()) closePoll();
+  else openPoll();
+}
+document.getElementById("viewSwitch").addEventListener("click", switchView);
+
+document.getElementById("pollNameBtn").addEventListener("click", function(){
+  poll.showName = !poll.showName;
+  pollSave();
+  syncPollWho();
+  syncPollExtrasUI();
+  toast(poll.showName ? "轮询台：显示主播名" : "轮询台：隐藏主播名");
+});
+document.getElementById("pollReplayBtn").addEventListener("click", function(){
+  poll.allowReplay = !poll.allowReplay;
+  pollSave();
+  syncPollExtrasUI();
+  renderPollList();
+  pollUpdateStat();
+  pollSetMsg(poll.allowReplay ? "轮询台：允许录播房间（会挂“录播”角标）" : "轮询台：只播真直播，录播不参与轮播");
+});
 document.getElementById("pollPanelClose").addEventListener("click", function(){
   document.getElementById("pollPanel").classList.remove("on");
 });
@@ -2459,18 +2852,51 @@ document.getElementById("pollQn").value = poll.qn;
 applyPollBarMode();
 renderPollList();
 
+// ---------- 频道侧栏 ----------
+function syncChUI(){
+  var sel = document.getElementById("chPf");
+  if(sel && !sel.options.length){
+    sel.innerHTML = Object.keys(PLATFORMS).map(function(k){
+      return '<option value="' + k + '">' + PLATFORMS[k].name + '</option>';
+    }).join("");
+  }
+  renderChannels();
+}
+
+document.getElementById("btnCh").addEventListener("click", function(e){
+  e.stopPropagation();
+  chPanelToggle();
+});
+document.getElementById("chClose").addEventListener("click", function(){ chPanelToggle(false); });
+document.getElementById("chAddBtn").addEventListener("click", function(){
+  var inp = document.getElementById("chInput");
+  if(addChannel(document.getElementById("chPf").value, inp.value)) inp.value = "";
+});
+document.getElementById("chInput").addEventListener("keydown", function(e){
+  if(e.key === "Enter"){
+    e.preventDefault();
+    var inp = e.target;
+    if(addChannel(document.getElementById("chPf").value, inp.value)) inp.value = "";
+  }
+  e.stopPropagation();
+});
+
 // ---------- 启动 ----------
+applyChannels();  // 按频道库把格子内容对齐（老存档迁移后也走这里）
 build();
 applyAudioMode();
 syncReplayUI();
 if(state.audioRotate) restartAudioTimer();
 syncSoundUI();
+syncChUI();
+syncPollExtrasUI();
+syncViewBtn();
 if(location.hash === "#poll"){ setTimeout(openPoll, 400); }
 for(var i=0;i<state.count;i++){
   if(state.items[i].rid) play(i);
 }
 if(!state.items.some(function(it){ return !!it.rid; })){
-  setTimeout(function(){ toast("选平台、输房间号回车 · 右下角设置里改 行×列 布局"); }, 500);
+  setTimeout(function(){ toast("输房间号回车，或点右侧 ☰ 用频道列表勾选"); }, 500);
 }
 })();
 </script>
