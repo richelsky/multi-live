@@ -69,6 +69,13 @@ HTML = r"""<!DOCTYPE html>
   .msg.err{color:#ff7a52;text-shadow:none;opacity:0;transition:opacity .15s}
   .cell:hover .msg.err{opacity:1}
   .msg:empty{display:none}
+  /* 正在出声的窗口标识：右下角橙色喇叭 + 一圈描边 */
+  .cell .snd{position:absolute;right:8px;bottom:8px;z-index:3;display:none;align-items:center;gap:3px;
+    height:20px;padding:0 7px 0 5px;border-radius:10px;background:#ff7a2f;color:#fff;
+    font-size:10px;line-height:1;letter-spacing:.02em;
+    box-shadow:0 2px 8px #00000038;pointer-events:none}
+  .cell.sounding .snd{display:flex}
+  .cell.sounding{box-shadow:inset 0 0 0 2px #ff7a2f8c}
 
   .bigplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
     width:54px;height:54px;border-radius:50%;display:none;place-items:center;
@@ -783,6 +790,7 @@ function build(){
         '<input type="text" placeholder="房间号或直播间链接" autocomplete="off" spellcheck="false">' +
         '<div class="tip">粘直播间链接也行，回车</div></div>' +
       '<div class="msg"></div>' +
+      '<div class="snd"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M7.9 3.2 4.7 6H2.4v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.3 5.9a3 3 0 0 1 0 4.2M12.4 4.2a5.6 5.6 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>声音</span></div>' +
       '<div class="bigplay">▶</div>' +
       '<div class="ctl">' +
         '<span class="idx"></span>' +
@@ -922,6 +930,7 @@ function bind(c){
 
   c.video.addEventListener("play", function(){ c.el.classList.remove("paused"); c.playBtn.textContent="⏸"; });
   c.video.addEventListener("pause", function(){ c.el.classList.add("paused"); c.playBtn.textContent="▶"; });
+  c.video.addEventListener("playing", syncSoundBadges);
   c.video.addEventListener("error", function(){ scheduleRetry(c.i); });
 
   // 拖动把手：按住拖到另一格，两格整体对调（播放器不重连）
@@ -1263,7 +1272,6 @@ function activeCells(){
     if(!c || !it.rid) continue;
     if(c.video.error) continue;
     if(c.video.readyState < 2) continue;
-    if(c.video.paused && solo !== i) continue;
     out.push(i);
   }
   return out;
@@ -1296,7 +1304,15 @@ function restartRotateTimer(){
 }
 
 function applyRotateSound(i){
-  if(state.audioMode === "rotate" || state.audioMode === "follow") applyAudioMode();
+  var m = state.audioMode;
+  if(m === "audioRotate"){
+    // 只轮声音模式下手动按 ← → 切画面：声音立刻跟到当前窗口，并把 20 秒的计时重新算
+    state.soloAudio = i;
+    if(state.audioRotate) restartAudioTimer();
+    applyAudioMode();
+    return;
+  }
+  if(m === "rotate" || m === "follow") applyAudioMode();
 }
 
 function rotateStep(dir, silent){
@@ -1433,9 +1449,46 @@ function syncNameUI(){
   syncNameCells();
 }
 
+// 逐个唤醒暂停的格子：连续同时 play 会互相打断，间隔 180ms 一个个来
+function kickCells(){
+  var list = [];
+  cells.forEach(function(c, k){
+    if(solo >= 0 && k !== solo) return;
+    if(!state.items[k] || !state.items[k].rid) return;
+    if(c.video.paused) list.push(k);
+  });
+  var idx = 0;
+  (function step(){
+    if(idx >= list.length) return;
+    var k = list[idx++];
+    if(solo >= 0 && k !== solo){ step(); return; }
+    var c = cells[k];
+    if(c){
+      var pr = c.video.play();
+      if(pr && pr.catch) pr.catch(function(){});
+    }
+    setTimeout(step, 180);
+  })();
+  syncSoundBadges();
+}
+
 function setSolo(i){
   if(i < 0 && state.rotate) stopRotate(true);
   solo = i; layout();
+  // 被隐藏的格子浏览器会停掉解码：放大时叫起当前格，还原时全部叫起来
+  kickCells();
+  setTimeout(kickCells, 900);
+  setTimeout(kickCells, 2400);
+  if(i < 0){
+    // 还原成多格后还起不来的（个别内核会死扛），直接重新取流兜底
+    setTimeout(function(){
+      if(solo >= 0) return;
+      cells.forEach(function(c, k){
+        if(!state.items[k] || !state.items[k].rid) return;
+        if(c.video.paused) play(k);
+      });
+    }, 3000);
+  }
   if(state.audioMode === "follow" && solo < 0) state.audioMode = "mute";
   if(state.audioMode === "rotate" || state.audioMode === "follow") applyAudioMode();
 }
@@ -1483,6 +1536,7 @@ function teardown(c){
   }
   c.kind = "";
   try{ c.video.removeAttribute("src"); c.video.load(); }catch(e){}
+  syncSoundBadges();
 }
 
 function fetchStream(item, signal){
@@ -1661,9 +1715,24 @@ function pauseAll(){
 
 // ---------- 声音 ----------
 function applyMute(c){
-  c.video.muted = state.items[c.i].muted;
-  c.muteBtn.textContent = state.items[c.i].muted ? "🔇" : "🔊";
-  c.muteBtn.classList.toggle("live", !state.items[c.i].muted);
+  var it = state.items[c.i];
+  c.video.muted = it.muted;
+  c.muteBtn.textContent = it.muted ? "🔇" : "🔊";
+  c.muteBtn.classList.toggle("live", !it.muted);
+  c.el.classList.toggle("sounding", isCellSounding(c.i));
+}
+
+// 这一格现在是不是在出声（有房间、没静音、确实挂着流）
+function isCellSounding(i){
+  var c = cells[i], it = state.items[i];
+  if(!c || !it || !it.rid || it.muted) return false;
+  return !!(c.video && (c.video.src || c.video.currentSrc));
+}
+
+function syncSoundBadges(){
+  cells.forEach(function(c){
+    c.el.classList.toggle("sounding", isCellSounding(c.i));
+  });
 }
 
 function syncSoundUI(){
@@ -2882,6 +2951,13 @@ document.getElementById("chInput").addEventListener("keydown", function(e){
 });
 
 // ---------- 启动 ----------
+// 页面存活：窗口一关服务端就会退出（刷新会立刻重连、心跳不断，不受影响）
+try{
+  if(window.EventSource) window._aliveES = new EventSource("/api/alive");
+}catch(e){}
+setInterval(function(){
+  try{ fetch("/api/alive?hb=1", {cache:"no-store"}).catch(function(){}); }catch(e){}
+}, 4000);
 applyChannels();  // 按频道库把格子内容对齐（老存档迁移后也走这里）
 build();
 applyAudioMode();
@@ -3463,6 +3539,16 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/ping":
             self._send(200, "ok")
             return
+        if u.path == "/api/alive":
+            # 页面存活：hb=1 是心跳打点，不带参数就是长连接（页面关了会断）
+            q = parse_qs(u.query)
+            if q.get("hb"):
+                global _last_beat
+                _last_beat = time.time()
+                self._send(200, "ok")
+                return
+            _alive_stream(self)
+            return
         if u.path == "/api/douyu/enc":
             q = parse_qs(u.query)
             rid = (q.get("rid") or [""])[0].strip()
@@ -3717,6 +3803,60 @@ def open_browser(url):
     webbrowser.open(url)
 
 
+_alive_clients = 0
+_alive_exit_at = 0.0
+_last_beat = 0.0
+
+
+def _alive_stream(h):
+    """保持住的 SSE 连接：页面关了连接就断，断开 6 秒内没有新连接就让程序退出。
+    刷新页面时新连接会立刻接上，所以不会误判。"""
+    global _alive_clients, _alive_exit_at
+    try:
+        h.send_response(200)
+        h.send_header("Content-Type", "text/event-stream")
+        h.send_header("Cache-Control", "no-cache")
+        h.send_header("Connection", "keep-alive")
+        h.send_header("Access-Control-Allow-Origin", "*")
+        h.end_headers()
+    except Exception:
+        return
+    _alive_clients += 1
+    _alive_exit_at = 0.0
+    try:
+        while True:
+            h.wfile.write(b": keep\n\n")
+            h.wfile.flush()
+            time.sleep(3)
+    except Exception:
+        pass
+    finally:
+        _alive_clients -= 1
+        if _alive_clients <= 0:
+            _alive_exit_at = time.time() + 6.0
+
+
+def _exit_watchdog():
+    """页面关掉就退出：
+    1) 长连接断开 6 秒没有新连接；
+    2) 心跳停了 12 秒（更可靠的兜底，TCP 断开有时检测不到）。"""
+    while True:
+        time.sleep(1)
+        now = time.time()
+        if _last_beat > 0 and now - _last_beat > 12:
+            _log("页面心跳已停，程序自动退出")
+            try:
+                os._exit(0)
+            except Exception:
+                pass
+        if _alive_exit_at > 0 and _alive_clients <= 0 and now > _alive_exit_at:
+            _log("浏览器窗口已关闭，程序自动退出")
+            try:
+                os._exit(0)
+            except Exception:
+                pass
+
+
 def _already_running():
     for p in range(8899, 8930):
         try:
@@ -3753,6 +3893,8 @@ def main():
 
     url = "http://127.0.0.1:%d/" % port
     _log("多平台分屏已启动：" + url)
+    # 浏览器窗口一关（页面连接全断 6 秒）就退出，端口一起释放
+    threading.Thread(target=_exit_watchdog, daemon=True).start()
     if not os.environ.get("MULTI_LIVE_NO_BROWSER"):
         threading.Timer(0.8, lambda: open_browser(url)).start()
     try:
