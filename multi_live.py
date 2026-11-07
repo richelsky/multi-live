@@ -62,6 +62,9 @@ HTML = r"""<!DOCTYPE html>
   .who .rp{margin-left:5px;padding:0 4px;border-radius:3px;background:#e8930c;
     color:#fff;font-size:10px;line-height:1.5;vertical-align:1px}
   .cell:hover .who{opacity:0}
+  /* 放大时格子铺满屏幕，鼠标永远算“在格子上”，名字要一直显示 */
+  .cell.big .who{z-index:8}
+  .cell.big:hover .who{opacity:1}
 
   .msg{position:absolute;left:0;right:0;bottom:36px;text-align:center;font-size:12px;
     color:#aab2bf;pointer-events:none;z-index:2;padding:0 10px;line-height:1.5;
@@ -119,6 +122,8 @@ HTML = r"""<!DOCTYPE html>
   .tools button .i-play{display:none}
   .tools button.playing .i-pause{display:none}
   .tools button.playing .i-play{display:block}
+  .tools button.on{color:#d9541f;border-color:#ffb98f;background:#fff5ee;opacity:1}
+  /* 轮播图标是“方框循环”，按钮外观跟其他一样是圆的 */
   .tools button .i-sound{display:none}
   .tools button.sounding .i-muted{display:none}
   .tools button.sounding .i-sound{display:block}
@@ -304,8 +309,10 @@ HTML = r"""<!DOCTYPE html>
 <div id="edge" title="设置"></div>
 <div class="tools">
   <button id="btnPauseAll" title="全部暂停"><svg class="i-pause" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="4.1" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/><rect x="9.2" y="3" width="2.7" height="10" rx="1.2" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.2 3.1v9.8L12.8 8z" fill="currentColor"/></svg></button>
+  <button id="btnReloadAll" title="全部刷新">↻</button>
   <button id="btnMuteAll" title="声音（点开选模式）"><svg class="i-muted" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8.4 3.2 5.2 6H2.9v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.6 5.9 14.3 10M14.3 5.9l-3.7 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><svg class="i-sound" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M7.9 3.2 4.7 6H2.4v4h2.3l3.2 2.8z" fill="currentColor"/><path d="M10.3 5.9a3 3 0 0 1 0 4.2M12.4 4.2a5.6 5.6 0 0 1 0 7.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
   <button id="btnFull" title="全屏（F）">⛶</button>
+  <button id="btnRotate2" title="画面轮播"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.6V4.7A1.7 1.7 0 0 1 4.7 3h4.7"/><path d="M7.5 1.1 9.5 3 7.5 4.9"/><path d="M13 9.4v1.9a1.7 1.7 0 0 1-1.7 1.7H6.6"/><path d="M8.5 11.1 6.5 13l2 1.9"/></svg></button>
   <button id="btnCh" title="频道列表：勾选谁上屏">☰</button>
   <button id="btnCfg" title="设置">⚙</button>
   <button id="btnExit" title="退出程序"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 2.6v5.1"/><path d="M4.9 4.5a4.7 4.7 0 1 0 6.2 0"/></svg></button>
@@ -327,7 +334,7 @@ HTML = r"""<!DOCTYPE html>
     </select>
   </div>
   <div class="row"><span>批量</span>
-    <button id="applyQn">画质用于全部</button><button id="reloadAll">全部刷新</button>
+    <button id="applyQn">画质用于全部</button>
   </div>
   <div class="row"><span>主播名</span>
     <button id="btnName">隐藏主播名</button>
@@ -1237,7 +1244,10 @@ function layout(){
 
   if(solo >= 0){
     cw = Math.min(vw, vh*16/9); ch = cw*9/16;
-    cells.forEach(function(c){ c.el.style.display = (c.i===solo) ? "block" : "none"; });
+    cells.forEach(function(c){
+      c.el.style.display = (c.i===solo) ? "block" : "none";
+      c.el.classList.toggle("big", c.i === solo);
+    });
     var c0 = cells[solo];
     if(c0){
       c0.el.style.left = ((vw-cw)/2)+"px";
@@ -1256,6 +1266,7 @@ function layout(){
   cells.forEach(function(c){
     var col = c.i % cols, row = Math.floor(c.i/cols);
     c.el.style.display = "block";
+    c.el.classList.remove("big");
     c.el.style.left = (ox + col*(cw+GAP))+"px";
     c.el.style.top = (oy + row*(ch+GAP))+"px";
     c.el.style.width = cw+"px";
@@ -1280,6 +1291,13 @@ function activeCells(){
 function syncRotateUI(){
   var b = document.getElementById("btnRotate");
   if(b) b.textContent = state.rotate ? "关闭轮播" : "开启轮播";
+  var b2 = document.getElementById("btnRotate2");
+  if(b2){
+    b2.classList.toggle("on", !!state.rotate);
+    b2.title = state.rotate
+      ? ("关闭轮播（现在每 " + state.rotateSec + " 秒换一格）")
+      : "开启画面轮播";
+  }
   var sel = document.getElementById("rotateSec");
   if(sel) sel.value = String(state.rotateSec);
 }
@@ -1960,11 +1978,14 @@ document.getElementById("applyQn").addEventListener("click", function(){
   toast("全部切成 " + state.qn);
 });
 
-document.getElementById("reloadAll").addEventListener("click", function(){
-  cells.forEach(function(c){ if(state.items[c.i].rid) play(c.i); });
+document.getElementById("btnReloadAll").addEventListener("click", function(){
+  var n = 0;
+  cells.forEach(function(c){ if(state.items[c.i].rid){ play(c.i); n++; } });
+  toast(n ? ("已刷新全部 " + n + " 路") : "还没有在用的窗口");
 });
 
 document.getElementById("btnRotate").addEventListener("click", toggleRotate);
+document.getElementById("btnRotate2").addEventListener("click", toggleRotate);
 
 document.getElementById("rotateSec").addEventListener("change", function(e){
   var v = parseInt(e.target.value, 10);
@@ -2965,6 +2986,7 @@ syncReplayUI();
 if(state.audioRotate) restartAudioTimer();
 syncSoundUI();
 syncChUI();
+syncRotateUI();
 syncPollExtrasUI();
 syncViewBtn();
 if(location.hash === "#poll"){ setTimeout(openPoll, 400); }
