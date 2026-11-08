@@ -280,6 +280,14 @@ HTML = r"""<!DOCTYPE html>
   .chItem .mv:hover,.chItem .del:hover{color:#d9541f}
   .chItem .del{font-size:13px}
   #chEmpty{padding:14px 4px;font-size:11.5px;color:#9aa2b1;line-height:1.7}
+  /* 频道在线状态点：绿=直播、黄=录播、灰=没开播 */
+  .chItem .cdt{width:7px;height:7px;border-radius:50%;background:#d3d9e3;flex:none;
+    box-shadow:0 0 0 2px #f7f8fa;margin-right:1px}
+  .chItem .cdt.live{background:#31b26b}
+  .chItem .cdt.rep{background:#e8930c}
+  .chItem .cdt.off{background:#c6ccd8}
+  .chItem.dc{opacity:.72}
+  .chItem.dc .nm{color:#7b8494}
   /* 通用悬浮切换钮：圆形，默认隐藏，鼠标滑到右下角才浮出来；侧栏开时常显并让位 */
   #viewHot{position:fixed;right:0;bottom:0;width:76px;height:76px;z-index:69;
     transition:right .18s ease}
@@ -629,8 +637,22 @@ function channelById(id){
   for(var k=0;k<state.channels.length;k++) if(state.channels[k].id === id) return state.channels[k];
   return null;
 }
+function channelByRoom(platform, rid){
+  for(var k=0;k<state.channels.length;k++){
+    var c = state.channels[k];
+    if(c.platform === platform && c.rid === rid) return c;
+  }
+  return null;
+}
+function channelByUrl(url){
+  for(var k=0;k<state.channels.length;k++){
+    if(state.channels[k].url && state.channels[k].url === url) return state.channels[k];
+  }
+  return null;
+}
 function onChannels(){
-  return state.channels.filter(function(c){ return c.on; });
+  // 直链只能在轮询台播，不占分屏格子
+  return state.channels.filter(function(c){ return c.on && c.platform !== "direct"; });
 }
 
 // 旧存档只有 count：按老版 colsFor 的布局习惯折算成 行×列
@@ -687,12 +709,15 @@ try{
     if(s.channels && s.channels.length){
       s.channels.forEach(function(ch){
         if(!ch) return;
-        var p = PLATFORMS[ch.platform] ? ch.platform : "douyu";
-        var rid = ch.rid || "";
+        var isDirect = (ch.platform === "direct");
+        var p = isDirect ? "direct" : (PLATFORMS[ch.platform] ? ch.platform : "douyu");
+        var rid = isDirect ? "" : (ch.rid || "");
         var c = {id: ch.id || chNextId(), platform:p, rid:rid, qn: ch.qn || state.qn,
+                 url: isDirect ? (ch.url || "") : "",
                  name: ch.name || "", nk: ch.nk || "", on: ch.on !== false};
+        if(isDirect){ c.on = false; if(!c.url) return; }
         // 名字同样要对得上房间
-        if(!c.nk || c.nk !== p + ":" + rid){ c.name = ""; c.nk = ""; }
+        if(!c.nk || c.nk !== p + ":" + (rid || c.url)){ c.name = ""; c.nk = ""; }
         state.channels.push(c);
       });
     }
@@ -728,7 +753,7 @@ function save(){
       showName:state.showName, audioMode:state.audioMode, soloAudio:state.soloAudio,
       multiSound:state.multiSound, audioRotate:state.audioRotate, allowReplay:state.allowReplay,
       channels:state.channels.map(function(ch){
-        return {id:ch.id, platform:ch.platform, rid:ch.rid, qn:ch.qn,
+        return {id:ch.id, platform:ch.platform, rid:ch.rid, qn:ch.qn, url:ch.url || "",
                 name:ch.name || "", nk:ch.nk || "", on:ch.on !== false};
       }),
       items:state.items.map(function(c){
@@ -1016,13 +1041,21 @@ function renderChannels(){
   }
   state.channels.forEach(function(ch, idx){
     var row = document.createElement("div");
-    row.className = "chItem";
+    row.className = "chItem" + (ch.platform === "direct" ? " dc" : "");
     var cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = !!ch.on;
-    cb.title = ch.on ? "取消勾选：从分屏撤下" : "勾选：上分屏";
+    if(ch.platform === "direct"){
+      // 直链只能在轮询台播，分屏格子播不了
+      cb.disabled = true;
+      cb.checked = false;
+      cb.title = "直链只能在轮询台播放，占用不到分屏格子";
+    }else{
+      cb.title = ch.on ? "取消勾选：从分屏撤下" : "勾选：上分屏";
+    }
     cb.addEventListener("click", function(e){ e.stopPropagation(); });
     cb.addEventListener("change", function(){
+      if(ch.platform === "direct"){ cb.checked = false; return; }
       ch.on = cb.checked;
       if(ch.on && onChannels().length > cap) toast("格子只有 " + cap + " 个，这一路先排队");
       save();
@@ -1035,16 +1068,23 @@ function renderChannels(){
       no.textContent = shown;
       if(shown > cap) row.classList.add("queued");
     }
+    // 在线状态点：绿=在播、黄=录播、灰=没开播/没探到
+    var lv = chLive[ch.id];
+    var dot = document.createElement("span");
+    dot.className = "cdt" + (!lv ? "" : (!lv.ok ? " off" : (lv.state === "replay" ? " rep" : " live")));
+    dot.title = !lv ? "还没检查" : (!lv.ok ? ("没开播" + (lv.error ? "：" + lv.error : "")) : (lv.state === "replay" ? "放的是录播" : "正在直播"));
     var nm = document.createElement("span");
     nm.className = "nm";
-    nm.textContent = ch.name || (ch.platform + " " + ch.rid);
+    nm.textContent = ch.name || (ch.platform === "direct" ? (ch.url || "直链") : (ch.platform + " " + ch.rid));
     if(ch.name){
       var sub = document.createElement("small");
-      sub.textContent = (PLATFORMS[ch.platform] ? PLATFORMS[ch.platform].name : ch.platform) + " " + ch.rid;
+      sub.textContent = ch.platform === "direct" ? "直链" :
+        (PLATFORMS[ch.platform] ? PLATFORMS[ch.platform].name : ch.platform) + " " + ch.rid;
       nm.appendChild(sub);
     }
-    row.title = (PLATFORMS[ch.platform] ? PLATFORMS[ch.platform].name : ch.platform) + " " + ch.rid +
-                (ch.on ? (shown > cap ? "（排队中）" : "") : "（未勾选）");
+    row.title = (ch.platform === "direct" ? "直链" :
+                  (PLATFORMS[ch.platform] ? PLATFORMS[ch.platform].name : ch.platform) + " " + ch.rid) +
+                (ch.platform === "direct" ? "（只能轮询台播放）" : (ch.on ? (shown > cap ? "（排队中）" : "") : "（未勾选）"));
     var up = document.createElement("button");
     up.className = "mv"; up.textContent = "▲"; up.title = "上移";
     up.addEventListener("click", function(e){ e.stopPropagation(); moveChannel(idx, -1); });
@@ -1054,7 +1094,7 @@ function renderChannels(){
     var del = document.createElement("button");
     del.className = "del"; del.textContent = "×"; del.title = "从列表删除";
     del.addEventListener("click", function(e){ e.stopPropagation(); removeChannel(ch.id); });
-    row.appendChild(cb); row.appendChild(no); row.appendChild(nm);
+    row.appendChild(cb); row.appendChild(no); row.appendChild(dot); row.appendChild(nm);
     row.appendChild(up); row.appendChild(dn); row.appendChild(del);
     box.appendChild(row);
   });
@@ -1072,12 +1112,15 @@ function moveChannel(idx, dir){
   state.channels[j] = t;
   save();
   applyChannelsPlay();
+  renderPollList();
 }
 
 function removeChannel(id){
   state.channels = state.channels.filter(function(ch){ return ch.id !== id; });
+  delete chLive[id];
   save();
   applyChannelsPlay();
+  renderPollList();
 }
 
 function addChannel(platform, raw){
@@ -1095,6 +1138,7 @@ function addChannel(platform, raw){
   state.channels.push(mkChannel(pf, r.rid, state.qn));
   save();
   applyChannelsPlay();
+  renderPollList();
   toast("已添加：" + (PLATFORMS[pf] ? PLATFORMS[pf].name : pf) + " " + r.rid);
   return true;
 }
@@ -1105,7 +1149,11 @@ function chPanelToggle(force){
   if(!p) return;
   var on = (typeof force === "boolean") ? force : !p.classList.contains("on");
   p.classList.toggle("on", on);
-  if(on) renderChannels();
+  if(on){
+    renderChannels();
+    // 打开侧栏顺手查一次在线状态（60 秒内查过就不再查）
+    if(Date.now() - chProbedAt > 60000) setTimeout(function(){ probeChannels(false); }, 150);
+  }
   setTimeout(layout, 220);
 }
 
@@ -2138,13 +2186,14 @@ window.addEventListener("beforeunload", function(){ cells.forEach(teardown); });
 // ---------- 轮询台 ----------
 var POLL_KEY = "multi-live-poll-v1";
 var POLL_PLAT = {douyu:"斗鱼", huya:"虎牙", bilibili:"B站", douyin:"抖音", direct:"直链"};
-var poll = {items:[], live:{}, checkMin:30, rotSec:30, sound:false, index:0, on:false,
+var poll = {checkMin:30, rotSec:30, sound:false, index:0, on:false,
             qn:"流畅", barMode:"fixed", armed:false, showName:true, allowReplay:false};
+// 频道在线状态缓存：分屏列表和轮询台共用一份（id -> {ok, state, name}）
+var chLive = {};
 
 try{
   var pv = JSON.parse(localStorage.getItem(POLL_KEY) || "null");
   if(pv){
-    if(Array.isArray(pv.items)) poll.items = pv.items.filter(function(x){ return x && x.id; });
     if(pv.checkMin) poll.checkMin = Math.max(1, Math.min(720, +pv.checkMin || 30));
     // 轮播间隔与分屏彻底分开，各存各的
     if(pv.rotSec) poll.rotSec = Math.max(5, Math.min(600, +pv.rotSec || 30));
@@ -2153,21 +2202,48 @@ try{
     if(pv.barMode === "float") poll.barMode = "float";
     if(pv.showName === false) poll.showName = false;
     if(pv.allowReplay) poll.allowReplay = true;
+    // 老版本轮询台自己那份列表并进频道库，合成一份
+    if(Array.isArray(pv.items)){
+      pv.items.forEach(function(x){
+        if(!x) return;
+        var isDirect = !!(x.direct || x.platform === "direct");
+        var url = isDirect ? (x.direct || "") : "";
+        var rid = isDirect ? "" : (x.rid || "");
+        var pf = isDirect ? "direct" : (PLATFORMS[x.platform] ? x.platform : "douyu");
+        if(!isDirect && !rid) return;
+        if(!isDirect && channelByRoom(pf, rid)) return;
+        if(isDirect && channelByUrl(url)) return;
+        var ch = mkChannel(pf, rid, state.qn);
+        if(isDirect){ ch.platform = "direct"; ch.rid = ""; ch.url = url; ch.on = false; }
+        ch.name = x.name || "";
+        ch.nk = ch.name ? (pf + ":" + (rid || url)) : "";
+        state.channels.push(ch);
+      });
+      save();
+      pollSave();
+    }
   }
 }catch(e){}
 
 function pollSave(){
   try{
     localStorage.setItem(POLL_KEY, JSON.stringify({
-      items: poll.items, checkMin: poll.checkMin, rotSec: poll.rotSec, sound: poll.sound,
+      checkMin: poll.checkMin, rotSec: poll.rotSec, sound: poll.sound,
       qn: poll.qn, barMode: poll.barMode, showName: poll.showName, allowReplay: poll.allowReplay
     }));
   }catch(e){}
 }
 
+// 轮询台用的列表：就是分屏的频道库，转成 {platform, rid, direct, name} 的形状
+function pollItems(){
+  return state.channels.map(function(c){
+    return {id:c.id, platform:c.platform, rid:c.rid, direct:c.url || "", name:c.name || ""};
+  });
+}
+
 function pollLiveItems(){
-  return poll.items.filter(function(it){
-    var st = poll.live[it.id];
+  return pollItems().filter(function(it){
+    var st = chLive[it.id];
     if(!st || !st.ok) return false;
     if(st.state === "replay" && !poll.allowReplay) return false;
     return true;
@@ -2198,21 +2274,22 @@ function pollRoomUrl(it){
 
 function pollUpdateStat(){
   var el = document.getElementById("pollStat");
-  if(el) el.textContent = pollLiveItems().length + " / " + poll.items.length + " 在播";
+  if(el) el.textContent = pollLiveItems().length + " / " + pollItems().length + " 在播";
 }
 
 function renderPollList(){
   var box = document.getElementById("pollList");
   if(!box) return;
   box.innerHTML = "";
-  if(!poll.items.length){
+  var items = pollItems();
+  if(!items.length){
     var e = document.createElement("div");
     e.className = "pollTip";
     e.textContent = "还没有添加。下面选平台，填房间号或直链，点添加。";
     box.appendChild(e);
   }
-  poll.items.forEach(function(it, idx){
-    var st = poll.live[it.id];
+  items.forEach(function(it, idx){
+    var st = chLive[it.id];
     var row = document.createElement("div");
     var isReplay = !!(st && st.ok && st.state === "replay");
     row.className = "pitem" + (st && st.ok ? (isReplay ? " replay" : " ok") : (st ? " bad" : ""));
@@ -2270,13 +2347,18 @@ function pollSetMsg(txt){
 }
 
 function pollRemove(idx){
-  var it = poll.items[idx];
+  var it = pollItems()[idx];
   if(!it) return;
-  poll.items.splice(idx, 1);
-  delete poll.live[it.id];
-  pollSave(); renderPollList();
+  var ch = channelById(it.id);
+  if(ch){
+    state.channels = state.channels.filter(function(c){ return c.id !== ch.id; });
+    save();
+    applyChannelsPlay();
+  }
+  delete chLive[it.id];
+  renderPollList(); renderChannels();
   if(poll.on){
-    if(!poll.items.length) pollStop();
+    if(!pollItems().length) pollStop();
     else pollAdvance(0, true);
   }
 }
@@ -2308,7 +2390,8 @@ function pollDragMove(e){
 function pollStartDrag(from, e){
   var ghost = document.createElement("div");
   ghost.className = "dragGhost";
-  var nm = poll.items[from] ? pollName(poll.items[from]) : "";
+  var its = pollItems();
+  var nm = its[from] ? pollName(its[from]) : "";
   ghost.textContent = nm || ("第 " + (from+1) + " 行");
   document.body.appendChild(ghost);
   pollDrag = {from: from, ghost: ghost, over: -1};
@@ -2334,9 +2417,13 @@ function pollDragUp(){
     e.stopPropagation(); e.preventDefault();
   }, {capture: true, once: true});
   if(over >= 0 && over !== from){
-    var it = poll.items.splice(from, 1)[0];
-    poll.items.splice(over, 0, it);
-    pollSave(); renderPollList();
+    // 列表就是频道库，直接重排它
+    if(from < state.channels.length){
+      var moved = state.channels.splice(from, 1)[0];
+      state.channels.splice(Math.min(over, state.channels.length), 0, moved);
+      save(); applyChannels(); renderChannels();
+    }
+    renderPollList();
     toast("已移到第 " + (over+1) + " 位");
   }
 }
@@ -2356,53 +2443,66 @@ function pollAdd(){
     platform = r.platform || platform;
     rid = r.rid;
   }
-  var dup = poll.items.some(function(it){
-    return direct ? it.direct === direct : (it.platform === platform && it.rid === rid);
-  });
+  var dup = direct ? channelByUrl(direct) : channelByRoom(platform, rid);
   if(dup){ toast("列表里已经有了"); return; }
-  var id = "p" + Date.now() + Math.floor(Math.random() * 1000);
-  poll.items.push({id:id, platform:platform, rid:rid, direct:direct});
-  pollSave(); renderPollList(); inp.value = "";
-  toast("已添加，正在检查");
-  probePoll(false);
+  var ch = mkChannel(platform, rid, poll.qn);
+  if(direct){ ch.platform = "direct"; ch.rid = ""; ch.url = direct; ch.on = false; }
+  state.channels.push(ch);
+  save(); renderChannels(); renderPollList(); inp.value = "";
+  toast(direct ? "已添加直链（只能在轮询台播）" : "已添加，正在检查");
+  probeChannels(false);
 }
 
 var pollProbeCtrl = null;
+var chProbedAt = 0;
 
-function probePoll(manual){
-  if(!poll.items.length){ pollUpdateStat(); if(manual) toast("列表是空的"); return; }
-  if(!pollIsOpen()) return;
+// 探测全部频道的在线状态：分屏列表和轮询台共用一份结果（chLive）
+function probeChannels(manual){
+  var items = pollItems();
+  if(!items.length){
+    pollUpdateStat(); renderChannels();
+    if(manual) toast("列表是空的");
+    return;
+  }
   var stat = document.getElementById("pollStat");
-  if(stat) stat.textContent = "检查中…";
+  if(stat && pollIsOpen()) stat.textContent = "检查中…";
   if(pollProbeCtrl){ try{ pollProbeCtrl.abort(); }catch(e){} }
   pollProbeCtrl = ("AbortController" in window) ? new AbortController() : null;
   fetch("/api/probe", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     signal: pollProbeCtrl ? pollProbeCtrl.signal : undefined,
-    body: JSON.stringify({items: poll.items.map(function(it){
+    body: JSON.stringify({items: items.map(function(it){
       return {platform: it.platform, rid: it.rid, direct: it.direct,
               name: manual ? "" : (it.name || "")};
     })})
   }).then(function(r){ return r.json(); }).then(function(d){
-    if(!pollIsOpen()) return;
     var res = d.results || [];
-    poll.items.forEach(function(it, i){
+    items.forEach(function(it, i){
       var r = res[i] || {ok:false, error:"无结果"};
-      poll.live[it.id] = r;
-      if(r.name) it.name = r.name;
+      chLive[it.id] = r;
+      var ch = channelById(it.id);
+      if(ch && r.name && !ch.name){
+        ch.name = r.name;
+        ch.nk = ch.platform + ":" + (ch.rid || ch.url || "");
+      }
     });
-    pollSave();
-    renderPollList(); pollUpdateStat();
-    pollEnsureCurrent();
+    chProbedAt = Date.now();
+    save();
+    renderChannels();
+    if(pollIsOpen()){
+      renderPollList(); pollUpdateStat(); pollEnsureCurrent();
+    }
     if(manual) toast("检查完成，" + pollLiveItems().length + " 路在播");
   }).catch(function(e){
     if(e && e.name === "AbortError") return;
-    if(!pollIsOpen()) return;
-    if(stat) stat.textContent = "检查失败";
+    if(stat && pollIsOpen()) stat.textContent = "检查失败";
     if(manual) toast("检查失败");
   });
 }
+
+// 老名字，轮询台内部还在用
+function probePoll(manual){ probeChannels(manual); }
 
 function pollEnsureCurrent(){
   var list = pollLiveItems();
@@ -2640,9 +2740,14 @@ function pollEnsureName(it){
     .then(function(r){ return r.json(); })
     .then(function(d){
       if(d && d.name){
-        it.name = d.name;
-        pollSave();
+        var ch = channelById(it.id);
+        if(ch){
+          ch.name = d.name;
+          ch.nk = ch.platform + ":" + (ch.rid || ch.url || "");
+          save();
+        }
         renderPollList();
+        renderChannels();
         syncPollWho();
       }
     }).catch(function(){});
@@ -2732,7 +2837,7 @@ function pollStop(){
 }
 
 function pollJump(idx){
-  var it = poll.items[idx];
+  var it = pollItems()[idx];
   if(!it) return;
   var list = pollLiveItems();
   var pos = -1;
@@ -2790,7 +2895,7 @@ function openPoll(){
   syncPollWho();
   syncPollPlayBtn();
   syncViewBtn();
-  pollSetMsg(poll.items.length ? "轮询台默认不播放<br>点底部 ▶、或列表里点一路开始"
+  pollSetMsg(pollItems().length ? "轮询台默认不播放<br>点底部 ▶、或列表里点一路开始"
                                : "还没有轮询列表<br>点右上角“列表”添加房间号或直链");
   probePoll(false);
   schedulePollCheck();
@@ -2979,6 +3084,7 @@ try{
 setInterval(function(){
   try{ fetch("/api/alive?hb=1", {cache:"no-store"}).catch(function(){}); }catch(e){}
 }, 4000);
+setTimeout(function(){ probeChannels(false); }, 2000);
 applyChannels();  // 按频道库把格子内容对齐（老存档迁移后也走这里）
 build();
 applyAudioMode();
