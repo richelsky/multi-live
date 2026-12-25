@@ -9,3 +9,6 @@ __pycache__/
 *.pyc
 _*
 .workbuddy/
+
+# 本机频道列表（用户数据，不同步）
+channels.json

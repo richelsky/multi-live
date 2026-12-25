@@ -571,9 +571,22 @@ function dyPickRate(qn, rates){
   return low === null ? 2 : low;
 }
 
+function dyResolveRid(rid, signal){
+  return fetch("/api/douyu/resolve?rid=" + rid, {signal: signal})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ return (d && d.rid) || rid; })
+    .catch(function(e){
+      if(e && e.name === "AbortError") throw e;
+      return rid;
+    });
+}
+
 function douyuStream(item, signal){
   var rid = item.rid;
-  return dySignFn(rid, signal).then(function(fn){
+  return dyResolveRid(rid, signal).then(function(real){
+    rid = real;
+    return dySignFn(rid, signal);
+  }).then(function(fn){
     var sig = fn(rid, DY_DID, Math.floor(Date.now()/1000));
     if(!sig || String(sig).indexOf("sign=") < 0) throw new Error("签名生成失败");
     function ask(rate){
@@ -763,6 +776,25 @@ function save(){
       })
     }));
   }catch(e){}
+  pushChannels();
+}
+
+// 把频道列表发一份给服务端落盘（主播状态那个工具会读），防抖 0.8 秒
+var _pushTimer = null;
+function pushChannels(){
+  if(_pushTimer) clearTimeout(_pushTimer);
+  _pushTimer = setTimeout(function(){
+    try{
+      fetch("/api/channels", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({channels: state.channels.map(function(ch){
+          return {platform: ch.platform, rid: ch.rid, url: ch.url || "",
+                  name: ch.name || "", on: ch.on !== false};
+        })})
+      }).catch(function(){});
+    }catch(e){}
+  }, 800);
 }
 
 var stage = document.getElementById("stage");
@@ -3077,14 +3109,18 @@ document.getElementById("chInput").addEventListener("keydown", function(e){
 });
 
 // ---------- 启动 ----------
-// 页面存活：窗口一关服务端就会退出（刷新会立刻重连、心跳不断，不受影响）
-try{
-  if(window.EventSource) window._aliveES = new EventSource("/api/alive");
-}catch(e){}
-setInterval(function(){
+// 页面存活：心跳维持着；关窗/关标签时再发一个 bye，服务端几秒内收摊。
+// 心跳只是兜底（90 秒才判死），浏览器后台节流、电脑睡眠都不会误杀；刷新会立刻重连。
+function beatAlive(){
   try{ fetch("/api/alive?hb=1", {cache:"no-store"}).catch(function(){}); }catch(e){}
-}, 4000);
+}
+beatAlive();
+setInterval(beatAlive, 4000);
+window.addEventListener("pagehide", function(){
+  try{ if(navigator.sendBeacon) navigator.sendBeacon("/api/bye", ""); }catch(e){}
+});
 setTimeout(function(){ probeChannels(false); }, 2000);
+setTimeout(pushChannels, 1200);
 applyChannels();  // 按频道库把格子内容对齐（老存档迁移后也走这里）
 build();
 applyAudioMode();
@@ -3178,6 +3214,8 @@ def _douyu_play(rid, body):
 
 def fetch_via_upstream(platform, rid, qn):
     """斗鱼 / 虎牙 / B站：借用 DouyuEx 联播的公开接口取流"""
+    if platform == "douyu":
+        rid = _douyu_real_rid(rid)
     if platform == "huya":
         payload = {"rid": rid}
     else:
@@ -3341,6 +3379,35 @@ def _http_get_text(url, referer="", timeout=10):
     return body.decode("utf-8", "ignore")
 
 
+_DOUYU_REAL = {}
+_DOUYU_REAL_LOCK = threading.Lock()
+
+
+def _douyu_real_rid(rid):
+    """斗鱼靓号（vipId）映射到真实 room_id，普通房间原样返回。
+    例：82088 是靓号，真实房间 507882，直接拿 82088 调取流接口会报 -4 房间被封禁"""
+    rid = str(rid or "").strip()
+    if not rid.isdigit():
+        return rid
+    with _DOUYU_REAL_LOCK:
+        hit = _DOUYU_REAL.get(rid)
+    if hit:
+        return hit
+    real = rid
+    try:
+        html = _http_get_text("https://www.douyu.com/" + rid, "https://www.douyu.com/", timeout=8)
+        m = re.search(r'room_id\\?":(\d+),\\?"vipId\\?":(\d+)', html)
+        if m:
+            room_id, vip_id = m.group(1), m.group(2)
+            if vip_id == rid and room_id != rid:
+                real = room_id
+            with _DOUYU_REAL_LOCK:
+                _DOUYU_REAL[rid] = real
+    except Exception:
+        pass
+    return real
+
+
 _STATE_CACHE = {}
 _STATE_LOCK = threading.Lock()
 _STATE_TTL = 45
@@ -3358,7 +3425,7 @@ def _live_state(platform, rid):
     res = {"state": "unknown", "name": ""}
     try:
         if platform == "douyu":
-            d = json.loads(_http_get_text("https://www.douyu.com/betard/" + rid,
+            d = json.loads(_http_get_text("https://www.douyu.com/betard/" + _douyu_real_rid(rid),
                                           "https://www.douyu.com/"))
             room = d.get("room") or {}
             name = str(room.get("nickname") or "").strip()[:40]
@@ -3413,7 +3480,7 @@ def _anchor_name(platform, rid):
     """查主播昵称，查不到就返回空字符串，不影响在播判断"""
     try:
         if platform == "douyu":
-            d = json.loads(_http_get_text("https://www.douyu.com/betard/" + rid,
+            d = json.loads(_http_get_text("https://www.douyu.com/betard/" + _douyu_real_rid(rid),
                                           "https://www.douyu.com/"))
             return (str((d.get("room") or {}).get("nickname") or "")).strip()[:40]
         if platform == "huya":
@@ -3660,6 +3727,7 @@ class Handler(BaseHTTPRequestHandler):
                    "application/json; charset=utf-8")
 
     def do_GET(self):
+        global _last_beat, _bye_at
         u = urlparse(self.path)
         if u.path in ("/", "/index.html"):
             self._send(200, HTML, "text/html; charset=utf-8")
@@ -3668,14 +3736,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, "ok")
             return
         if u.path == "/api/alive":
-            # 页面存活：hb=1 是心跳打点，不带参数就是长连接（页面关了会断）
+            _last_beat = time.monotonic()
+            _bye_at = 0.0
+            self._send(200, "ok")
+            return
+        if u.path == "/api/bye":
+            _bye_at = time.monotonic()
+            self._send(200, "ok")
+            return
+        if u.path == "/api/douyu/resolve":
             q = parse_qs(u.query)
-            if q.get("hb"):
-                global _last_beat
-                _last_beat = time.time()
-                self._send(200, "ok")
+            rid = (q.get("rid") or [""])[0].strip()
+            if not rid.isdigit():
+                self._json({"error": "房间号不对"}, 400)
                 return
-            _alive_stream(self)
+            self._json({"rid": _douyu_real_rid(rid)})
             return
         if u.path == "/api/douyu/enc":
             q = parse_qs(u.query)
@@ -3705,6 +3780,9 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(_live_state(platform, rid))
             except Exception:
                 self._json({"state": "unknown", "name": ""})
+            return
+        if u.path == "/api/channels":
+            self._json(_channels_load())
             return
         if u.path == "/api/name":
             q = parse_qs(u.query)
@@ -3757,7 +3835,22 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, "not found")
 
     def do_POST(self):
+        global _bye_at
         u = urlparse(self.path)
+        if u.path == "/api/bye":
+            # sendBeacon 只能发 POST，关窗走这里
+            _bye_at = time.monotonic()
+            self._send(200, "ok")
+            return
+        if u.path == "/api/channels":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n).decode("utf-8", "ignore") or "{}")
+            except Exception:
+                body = {}
+            ok = _channels_save(body)
+            self._json({"ok": ok})
+            return
         if u.path == "/api/probe":
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -3931,58 +4024,69 @@ def open_browser(url):
     webbrowser.open(url)
 
 
-_alive_clients = 0
-_alive_exit_at = 0.0
+# 页面存活：关窗用 pagehide 发 /api/bye 快速退出；心跳只做长超时兜底。
+# 计时全用 monotonic：电脑睡眠时它不计数，唤醒后不会把睡眠时长算成超时。
 _last_beat = 0.0
-
-
-def _alive_stream(h):
-    """保持住的 SSE 连接：页面关了连接就断，断开 6 秒内没有新连接就让程序退出。
-    刷新页面时新连接会立刻接上，所以不会误判。"""
-    global _alive_clients, _alive_exit_at
-    try:
-        h.send_response(200)
-        h.send_header("Content-Type", "text/event-stream")
-        h.send_header("Cache-Control", "no-cache")
-        h.send_header("Connection", "keep-alive")
-        h.send_header("Access-Control-Allow-Origin", "*")
-        h.end_headers()
-    except Exception:
-        return
-    _alive_clients += 1
-    _alive_exit_at = 0.0
-    try:
-        while True:
-            h.wfile.write(b": keep\n\n")
-            h.wfile.flush()
-            time.sleep(3)
-    except Exception:
-        pass
-    finally:
-        _alive_clients -= 1
-        if _alive_clients <= 0:
-            _alive_exit_at = time.time() + 6.0
+_bye_at = 0.0
+BEAT_TIMEOUT = 90.0   # 心跳最长断这么久才认定页面没了（浏览器后台节流约 1 分钟一次，够容错）
+BYE_GRACE = 6.0       # 收到 pagehide 后等这么久，刷新会在这期间重连
 
 
 def _exit_watchdog():
-    """页面关掉就退出：
-    1) 长连接断开 6 秒没有新连接；
-    2) 心跳停了 12 秒（更可靠的兜底，TCP 断开有时检测不到）。"""
     while True:
         time.sleep(1)
-        now = time.time()
-        if _last_beat > 0 and now - _last_beat > 12:
-            _log("页面心跳已停，程序自动退出")
-            try:
-                os._exit(0)
-            except Exception:
-                pass
-        if _alive_exit_at > 0 and _alive_clients <= 0 and now > _alive_exit_at:
+        now = time.monotonic()
+        # 1) 页面自己说再见了（关标签/关窗口），等几秒确认没有重连
+        if _bye_at > 0 and now - _bye_at > BYE_GRACE and now - _last_beat > BYE_GRACE:
             _log("浏览器窗口已关闭，程序自动退出")
             try:
                 os._exit(0)
             except Exception:
                 pass
+        # 2) 兜底：心跳长时间没来（浏览器被强杀、崩溃之类）
+        if _last_beat > 0 and now - _last_beat > BEAT_TIMEOUT:
+            _log("页面心跳已停 %.0f 秒，程序自动退出" % BEAT_TIMEOUT)
+            try:
+                os._exit(0)
+            except Exception:
+                pass
+
+
+def _channels_file():
+    """频道列表文件放在 exe 旁边，主播状态那个工具会读它"""
+    return os.path.join(_base_dir(), "channels.json")
+
+
+def _channels_save(payload):
+    """把频道列表写到 exe 同目录，给别的工具（主播状态）读"""
+    try:
+        chs = []
+        for c in (payload or {}).get("channels") or []:
+            if not isinstance(c, dict):
+                continue
+            pf = str(c.get("platform") or "").strip().lower()
+            if pf not in ("douyu", "huya", "bilibili", "douyin", "direct"):
+                continue
+            chs.append({
+                "platform": pf,
+                "rid": str(c.get("rid") or "").strip(),
+                "url": str(c.get("url") or "").strip(),
+                "name": str(c.get("name") or "").strip()[:40],
+                "on": bool(c.get("on", True)),
+            })
+        with open(_channels_file(), "w", encoding="utf-8") as f:
+            json.dump({"channels": chs, "ts": time.time()}, f, ensure_ascii=False, indent=1)
+        return True
+    except Exception:
+        return False
+
+
+def _channels_load():
+    try:
+        with open(_channels_file(), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"channels": []}
 
 
 def _already_running():
